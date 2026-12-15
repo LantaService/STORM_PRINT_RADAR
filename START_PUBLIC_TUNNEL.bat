@@ -32,7 +32,7 @@ echo.
 echo   После появления ссылки вида https://xxxx.trycloudflare.com:
 echo   1) Откройте ее напрямую в браузере с любого устройства;
 echo   2) Или подключите к GitHub Pages:
-echo      https://reikatari.github.io/STORM_PRINT_RADAR/?api=https://xxxx.trycloudflare.com
+echo      https://lantaservice.github.io/STORM_PRINT_RADAR/?api=https://xxxx.trycloudflare.com
 echo.
 echo   Для остановки туннеля нажмите Ctrl+C.
 echo ====================================================================

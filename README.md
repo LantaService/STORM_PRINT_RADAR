@@ -1,11 +1,11 @@
-# STORM PRINT RADAR 2.1.0
+# STORM PRINT RADAR 2.1.1
 
 **Агрегатор и B2B-мониторинг IT-оборудования, оргтехники, расходных материалов и ЗИП по 112 источникам РФ.**
 
 Веб-приложение с локальным и публичным (внешняя сеть / Docker / VPS / GitHub Pages) режимами работы, SQLite WAL хранилищем, историей цен, сквозным расчетом логистики по городам РФ, экспортом спецификаций в `.XLSX` / `.CSV (1С)` и личным кабинетом закупщика.
 
-- **Веб-версия на GitHub Pages:** https://reikatari.github.io/STORM_PRINT_RADAR/
-- **Репозиторий исходников:** https://github.com/ReiKatari/STORM_PRINT_RADAR
+- **Веб-версия на GitHub Pages:** https://lantaservice.github.io/STORM_PRINT_RADAR/
+- **Репозиторий исходников:** https://github.com/LantaService/STORM_PRINT_RADAR
 
 ---
 
@@ -33,7 +33,7 @@
 
 ## Доступ через GitHub Pages
 
-Страница **https://reikatari.github.io/STORM_PRINT_RADAR/** поддерживает два режима:
+Страница **https://lantaservice.github.io/STORM_PRINT_RADAR/** поддерживает два режима:
 
 1. **Автономный режим снапшота (работает сразу без сервера)**
    - Статический интерфейс из папки `docs/` загружает очищенный каталог `docs/snapshot.json` (без персональных данных и учетных записей).
@@ -43,7 +43,7 @@
 2. **Гибридный живой режим (GitHub Pages + ваш сервер API)**
    - Откройте раздел **Кабинет -> Сеть и сервер API** (или нажмите «Настроить сервер API» в верхней панели) и укажите HTTPS-адрес вашего сервера, либо откройте ссылку вида:
      ```
-     https://reikatari.github.io/STORM_PRINT_RADAR/?api=https://radar.yourdomain.ru
+     https://lantaservice.github.io/STORM_PRINT_RADAR/?api=https://radar.yourdomain.ru
      ```
    - Фронтенд остается на быстром CDN GitHub Pages, а живой веб-поиск, обновление 112 источников и общие профили сотрудников в SQLite работают напрямую через ваш сервер по `Authorization: Bearer`.
 
@@ -66,14 +66,14 @@
    ```
 3. Откройте выданную ссылку `https://xxxx.trycloudflare.com` напрямую или подключите ее к GitHub Pages:
    ```
-   https://reikatari.github.io/STORM_PRINT_RADAR/?api=https://xxxx.trycloudflare.com
+   https://lantaservice.github.io/STORM_PRINT_RADAR/?api=https://xxxx.trycloudflare.com
    ```
 
 ### Вариант 2. Собственный VPS / сервер с Docker и авто-HTTPS (рекомендуется для команды)
 
 1. Клонируйте репозиторий и создайте файл настроек:
    ```bash
-   git clone https://github.com/ReiKatari/STORM_PRINT_RADAR.git
+   git clone https://github.com/LantaService/STORM_PRINT_RADAR.git
    cd STORM_PRINT_RADAR
    cp .env.example .env
    ```
@@ -125,7 +125,7 @@ python app.py
 | `RADAR_PORT` / `PORT` | `8765` | Порт HTTP-сервера (`PORT` имеет приоритет в облачных PaaS) |
 | `RADAR_DATA_DIR` | `./data` | Каталог для `radar.db` и загружаемых B2B-фидов |
 | `RADAR_PUBLIC_URL` | *(пусто)* | Публичный HTTPS URL (например `https://radar.example.ru`) |
-| `RADAR_CORS_ORIGINS` | `*` | Разрешенные Origin через запятую (например `https://reikatari.github.io`) |
+| `RADAR_CORS_ORIGINS` | `*` | Разрешенные Origin через запятую (например `https://lantaservice.github.io`) |
 | `RADAR_TRUST_PROXY` | `1` | Доверять `X-Forwarded-For` / `X-Forwarded-Proto` от reverse proxy |
 | `RADAR_SECURE_COOKIES` | `auto` | `auto` (ставит `Secure` на HTTPS), `1` (всегда) или `0` |
 | `RADAR_ALLOW_REGISTER` | `1` | `1` - открытая регистрация, `0` - запретить новые регистрации |

@@ -784,7 +784,7 @@
           : curMode === "remote_api"
             ? `Внешний живой сервер API (${curBase})`
             : `Собственный сервер (${window.location.origin})`;
-      const ghPagesBase = "https://reikatari.github.io/STORM_PRINT_RADAR/";
+      const ghPagesBase = "https://lantaservice.github.io/STORM_PRINT_RADAR/";
       const shareUrl = curBase
         ? `${ghPagesBase}?api=${encodeURIComponent(curBase)}`
         : (window.location.origin.startsWith("https://") && !window.location.hostname.endsWith("github.io")
