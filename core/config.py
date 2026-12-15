@@ -25,7 +25,7 @@ def _load_dotenv(env_path: str) -> None:
 
 
 APP_NAME = "STORM PRINT RADAR"
-APP_VERSION = "2.1.1"
+APP_VERSION = "2.2.0"
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 _load_dotenv(os.path.join(BASE_DIR, ".env"))

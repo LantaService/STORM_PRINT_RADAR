@@ -1,0 +1,1424 @@
+/* ==========================================================================
+   STORM PRINT RADAR 2.2.0 - LANTASERVICE UNIFIED DESIGN SYSTEM
+   Signature IntraService Mobile & Manager Portal aesthetic adapted across ALL 10 themes:
+   LANTA (default), DAY, STORM, MIDNIGHT, OCEAN, DARK, NIGHT, EMERALD, CRIMSON, CYBERPUNK
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. THEME TOKENS (ALL 10 THEMES HARMONIZED TO LANTASERVICE ARCHITECTURE)
+   -------------------------------------------------------------------------- */
+
+:root,
+:root[data-storm-theme="LANTA"] {
+  color-scheme: light;
+  /* LantaService Core Palette (IntraColors) */
+  --lanta-banner-bg: linear-gradient(135deg, #1A6FB5 0%, #2894D1 56%, #38B3DF 100%);
+  --lanta-banner-shadow: 0 8px 26px rgba(26, 111, 181, 0.24);
+  --lanta-modal-header-bg: linear-gradient(135deg, #1A6FB5 0%, #2894D1 60%, #38B3DF 100%);
+  --lanta-wave-opacity: 1;
+  --lanta-pill-bg: rgba(255, 255, 255, 0.17);
+  --lanta-pill-hover: rgba(255, 255, 255, 0.28);
+  --lanta-pill-border: rgba(255, 255, 255, 0.28);
+  --lanta-pill-active-bg: #FFFFFF;
+  --lanta-pill-active-fg: #14548C;
+  --lanta-sky-tint: #E7F3FD;
+  --lanta-sky-text: #16619C;
+  --lanta-emerald-tint: #E7F8EF;
+  --lanta-emerald-text: #137C49;
+  --lanta-amber-tint: #FEF3C7;
+  --lanta-amber-text: #92400E;
+  --lanta-red-tint: #FDECEC;
+  --lanta-red-text: #C81E24;
+
+  /* Mapped STORM Tokens */
+  --storm-bg-primary: #F3F7FB;
+  --storm-bg-header: #1A6FB5;
+  --storm-bg-glass: #FFFFFF;
+  --storm-bg-solid: #FFFFFF;
+  --storm-bg-card: #FFFFFF;
+  --storm-bg-elevated: #F8FBFE;
+  --storm-bg-card-hover: #FAFDFF;
+  --storm-bg-input: #FFFFFF;
+  --storm-text-primary: #152536;
+  --storm-text-secondary: #52687D;
+  --storm-text-muted: #7D92A6;
+  --storm-border-subtle: #DCE7F2;
+  --storm-border-highlight: #B8D2EA;
+  --storm-border-active: #1E7EC8;
+  --storm-accent: #1E7EC8;
+  --storm-accent-hover: #16619C;
+  --storm-accent-deep: #14548C;
+  --storm-accent-text: #16619C;
+  --storm-accent-soft: #E7F3FD;
+  --storm-accent-glow: rgba(30, 126, 200, 0.22);
+  --storm-btn-bg: linear-gradient(135deg, #1E7EC8 0%, #1A6FB5 100%);
+  --storm-btn-bg-hover: linear-gradient(135deg, #1A6FB5 0%, #14548C 100%);
+  --storm-btn-fg: #FFFFFF;
+  --storm-success: #1FA866;
+  --storm-success-glow: rgba(31, 168, 102, 0.24);
+  --storm-warning: #D97706;
+  --storm-danger: #E5484D;
+  --storm-cyan: #2894D1;
+  --storm-btn-3d-shadow: 0 3px 10px rgba(26, 111, 181, 0.24);
+  --storm-btn-3d-pressed: 0 1px 3px rgba(26, 111, 181, 0.20);
+  --storm-input-sunken: 0 1px 2px rgba(21, 37, 54, 0.03);
+  --storm-shadow-card: 0 2px 10px rgba(21, 37, 54, 0.05);
+  --storm-card-shadow: 0 2px 10px rgba(21, 37, 54, 0.05);
+  --storm-card-shadow-hover: 0 10px 26px rgba(26, 111, 181, 0.14);
+}
+
+:root[data-storm-theme="DAY"] {
+  color-scheme: light;
+  --lanta-banner-bg: linear-gradient(135deg, #15568F 0%, #1E7EC8 55%, #248FD0 100%);
+  --lanta-banner-shadow: 0 8px 24px rgba(21, 86, 143, 0.22);
+  --lanta-modal-header-bg: linear-gradient(135deg, #15568F 0%, #1E7EC8 100%);
+  --lanta-wave-opacity: 0.9;
+  --lanta-pill-bg: rgba(255, 255, 255, 0.16);
+  --lanta-pill-hover: rgba(255, 255, 255, 0.27);
+  --lanta-pill-border: rgba(255, 255, 255, 0.28);
+  --lanta-pill-active-bg: #FFFFFF;
+  --lanta-pill-active-fg: #14548C;
+  --lanta-sky-tint: #EFF6FF;
+  --lanta-sky-text: #1A6FB5;
+  --lanta-emerald-tint: #CCFBF1;
+  --lanta-emerald-text: #0F766E;
+  --lanta-amber-tint: #FEF3C7;
+  --lanta-amber-text: #92400E;
+  --lanta-red-tint: #FEE2E2;
+  --lanta-red-text: #DC2626;
+
+  --storm-bg-primary: #F3F6FA;
+  --storm-bg-header: #15568F;
+  --storm-bg-glass: #FFFFFF;
+  --storm-bg-solid: #FFFFFF;
+  --storm-bg-card: #FFFFFF;
+  --storm-bg-elevated: #F8FAFC;
+  --storm-bg-card-hover: #FAFCFF;
+  --storm-bg-input: #FFFFFF;
+  --storm-text-primary: #0F172A;
+  --storm-text-secondary: #475569;
+  --storm-text-muted: #64748B;
+  --storm-border-subtle: #E2E8F0;
+  --storm-border-highlight: #CBD5E1;
+  --storm-border-active: #1A6FB5;
+  --storm-accent: #1A6FB5;
+  --storm-accent-hover: #14548C;
+  --storm-accent-deep: #0F3E6B;
+  --storm-accent-text: #1A6FB5;
+  --storm-accent-soft: #EFF6FF;
+  --storm-accent-glow: rgba(26, 111, 181, 0.20);
+  --storm-btn-bg: linear-gradient(135deg, #1A6FB5 0%, #14548C 100%);
+  --storm-btn-bg-hover: linear-gradient(135deg, #14548C 0%, #0F3E6B 100%);
+  --storm-btn-fg: #FFFFFF;
+  --storm-success: #0D9488;
+  --storm-success-glow: rgba(13, 148, 136, 0.24);
+  --storm-warning: #D97706;
+  --storm-danger: #DC2626;
+  --storm-cyan: #1E7EC8;
+  --storm-btn-3d-shadow: 0 3px 10px rgba(20, 84, 140, 0.22);
+  --storm-btn-3d-pressed: 0 1px 3px rgba(20, 84, 140, 0.18);
+  --storm-input-sunken: 0 1px 2px rgba(15, 23, 42, 0.03);
+  --storm-shadow-card: 0 2px 10px rgba(15, 23, 42, 0.05);
+  --storm-card-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+  --storm-card-shadow-hover: 0 10px 24px rgba(15, 23, 42, 0.11);
+}
+
+:root[data-storm-theme="STORM"] {
+  color-scheme: dark;
+  --lanta-banner-bg: linear-gradient(135deg, #0D3B66 0%, #15568F 56%, #1E7EC8 100%);
+  --lanta-banner-shadow: 0 8px 28px rgba(7, 25, 48, 0.55);
+  --lanta-modal-header-bg: linear-gradient(135deg, #0D3B66 0%, #1A6FB5 100%);
+  --lanta-wave-opacity: 0.85;
+  --lanta-pill-bg: rgba(255, 255, 255, 0.14);
+  --lanta-pill-hover: rgba(255, 255, 255, 0.24);
+  --lanta-pill-border: rgba(255, 255, 255, 0.24);
+  --lanta-pill-active-bg: #FFFFFF;
+  --lanta-pill-active-fg: #0D3B66;
+  --lanta-sky-tint: rgba(56, 179, 223, 0.16);
+  --lanta-sky-text: #7DD3FC;
+  --lanta-emerald-tint: rgba(31, 168, 102, 0.18);
+  --lanta-emerald-text: #6EE7B7;
+  --lanta-amber-tint: rgba(217, 119, 6, 0.20);
+  --lanta-amber-text: #FCD34D;
+  --lanta-red-tint: rgba(229, 72, 77, 0.20);
+  --lanta-red-text: #FCA5A5;
+
+  --storm-bg-primary: #09131F;
+  --storm-bg-header: #0D3B66;
+  --storm-bg-glass: #101E30;
+  --storm-bg-solid: #101E30;
+  --storm-bg-card: #101E30;
+  --storm-bg-elevated: #15273E;
+  --storm-bg-card-hover: #162B44;
+  --storm-bg-input: #0B1726;
+  --storm-text-primary: #F0F6FC;
+  --storm-text-secondary: #B0C7DF;
+  --storm-text-muted: #82A0BE;
+  --storm-border-subtle: rgba(56, 179, 223, 0.22);
+  --storm-border-highlight: rgba(125, 211, 252, 0.34);
+  --storm-border-active: #38B3DF;
+  --storm-accent: #38B3DF;
+  --storm-accent-hover: #7DD3FC;
+  --storm-accent-deep: #1A6FB5;
+  --storm-accent-text: #7DD3FC;
+  --storm-accent-soft: rgba(56, 179, 223, 0.16);
+  --storm-accent-glow: rgba(56, 179, 223, 0.30);
+  --storm-btn-bg: linear-gradient(135deg, #1E7EC8 0%, #15568F 100%);
+  --storm-btn-bg-hover: linear-gradient(135deg, #2894D1 0%, #1A6FB5 100%);
+  --storm-btn-fg: #FFFFFF;
+  --storm-success: #1FA866;
+  --storm-warning: #F59E0B;
+  --storm-danger: #EF4444;
+  --storm-cyan: #38B3DF;
+  --storm-btn-3d-shadow: 0 4px 14px rgba(13, 59, 102, 0.45);
+  --storm-btn-3d-pressed: 0 1px 4px rgba(0, 0, 0, 0.45);
+  --storm-input-sunken: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  --storm-shadow-card: 0 4px 16px rgba(0, 0, 0, 0.32);
+  --storm-card-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
+  --storm-card-shadow-hover: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-storm-theme="MIDNIGHT"] {
+  color-scheme: dark;
+  --lanta-banner-bg: linear-gradient(135deg, #312E81 0%, #4F46E5 56%, #7C3AED 100%);
+  --lanta-banner-shadow: 0 8px 28px rgba(49, 46, 129, 0.45);
+  --lanta-modal-header-bg: linear-gradient(135deg, #312E81 0%, #6D28D9 100%);
+  --lanta-wave-opacity: 0.82;
+  --lanta-pill-bg: rgba(255, 255, 255, 0.15);
+  --lanta-pill-hover: rgba(255, 255, 255, 0.26);
+  --lanta-pill-border: rgba(255, 255, 255, 0.25);
+  --lanta-pill-active-bg: #FFFFFF;
+  --lanta-pill-active-fg: #3730A3;
+  --lanta-sky-tint: rgba(139, 92, 246, 0.18);
+  --lanta-sky-text: #C4B5FD;
+  --lanta-emerald-tint: rgba(16, 185, 129, 0.18);
+  --lanta-emerald-text: #6EE7B7;
+  --lanta-amber-tint: rgba(245, 158, 11, 0.20);
+  --lanta-amber-text: #FCD34D;
+  --lanta-red-tint: rgba(239, 68, 68, 0.20);
+  --lanta-red-text: #FCA5A5;
+
+  --storm-bg-primary: #0D0B18;
+  --storm-bg-header: #312E81;
+  --storm-bg-glass: #16132A;
+  --storm-bg-solid: #16132A;
+  --storm-bg-card: #16132A;
+  --storm-bg-elevated: #1F1A3B;
+  --storm-bg-card-hover: #1E1938;
+  --storm-bg-input: #100D20;
+  --storm-text-primary: #F5F3FF;
+  --storm-text-secondary: #C8C2E6;
+  --storm-text-muted: #9891BE;
+  --storm-border-subtle: rgba(139, 92, 246, 0.26);
+  --storm-border-highlight: rgba(167, 139, 250, 0.38);
+  --storm-border-active: #8B5CF6;
+  --storm-accent: #8B5CF6;
+  --storm-accent-hover: #A78BFA;
+  --storm-accent-deep: #6D28D9;
+  --storm-accent-text: #C4B5FD;
+  --storm-accent-soft: rgba(139, 92, 246, 0.18);
+  --storm-accent-glow: rgba(139, 92, 246, 0.34);
+  --storm-btn-bg: linear-gradient(135deg, #6D28D9 0%, #4F46E5 100%);
+  --storm-btn-bg-hover: linear-gradient(135deg, #7C3AED 0%, #6366F1 100%);
+  --storm-btn-fg: #FFFFFF;
+  --storm-success: #10B981;
+  --storm-warning: #F59E0B;
+  --storm-danger: #EF4444;
+  --storm-cyan: #38BDF8;
+  --storm-btn-3d-shadow: 0 4px 14px rgba(109, 40, 217, 0.42);
+  --storm-btn-3d-pressed: 0 1px 4px rgba(0, 0, 0, 0.45);
+  --storm-input-sunken: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  --storm-shadow-card: 0 4px 16px rgba(0, 0, 0, 0.35);
+  --storm-card-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  --storm-card-shadow-hover: 0 12px 28px rgba(0, 0, 0, 0.50);
+}
+
+:root[data-storm-theme="OCEAN"] {
+  color-scheme: dark;
+  --lanta-banner-bg: linear-gradient(135deg, #0B4F6C 0%, #0E7490 56%, #06B6D4 100%);
+  --lanta-banner-shadow: 0 8px 28px rgba(8, 79, 108, 0.45);
+  --lanta-modal-header-bg: linear-gradient(135deg, #0B4F6C 0%, #0891B2 100%);
+  --lanta-wave-opacity: 0.88;
+  --lanta-pill-bg: rgba(255, 255, 255, 0.16);
+  --lanta-pill-hover: rgba(255, 255, 255, 0.27);
+  --lanta-pill-border: rgba(255, 255, 255, 0.26);
+  --lanta-pill-active-bg: #FFFFFF;
+  --lanta-pill-active-fg: #0E7490;
+  --lanta-sky-tint: rgba(6, 182, 212, 0.18);
+  --lanta-sky-text: #67E8F9;
+  --lanta-emerald-tint: rgba(16, 185, 129, 0.18);
+  --lanta-emerald-text: #6EE7B7;
+  --lanta-amber-tint: rgba(245, 158, 11, 0.20);
+  --lanta-amber-text: #FCD34D;
+  --lanta-red-tint: rgba(239, 68, 68, 0.20);
+  --lanta-red-text: #FCA5A5;
+
+  --storm-bg-primary: #07141E;
+  --storm-bg-header: #0B4F6C;
+  --storm-bg-glass: #0E2232;
+  --storm-bg-solid: #0E2232;
+  --storm-bg-card: #0E2232;
+  --storm-bg-elevated: #132E44;
+  --storm-bg-card-hover: #14324A;
+  --storm-bg-input: #091A27;
+  --storm-text-primary: #ECFEFF;
+  --storm-text-secondary: #AED8E4;
+  --storm-text-muted: #7BAEC0;
+  --storm-border-subtle: rgba(6, 182, 212, 0.25);
+  --storm-border-highlight: rgba(34, 211, 238, 0.36);
+  --storm-border-active: #22D3EE;
+  --storm-accent: #22D3EE;
+  --storm-accent-hover: #67E8F9;
+  --storm-accent-deep: #0891B2;
+  --storm-accent-text: #67E8F9;
+  --storm-accent-soft: rgba(6, 182, 212, 0.18);
+  --storm-accent-glow: rgba(6, 182, 212, 0.34);
+  --storm-btn-bg: linear-gradient(135deg, #0891B2 0%, #0E7490 100%);
+  --storm-btn-bg-hover: linear-gradient(135deg, #06B6D4 0%, #0891B2 100%);
+  --storm-btn-fg: #FFFFFF;
+  --storm-success: #10B981;
+  --storm-warning: #F59E0B;
+  --storm-danger: #EF4444;
+  --storm-cyan: #22D3EE;
+  --storm-btn-3d-shadow: 0 4px 14px rgba(8, 145, 178, 0.42);
+  --storm-btn-3d-pressed: 0 1px 4px rgba(0, 0, 0, 0.45);
+  --storm-input-sunken: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  --storm-shadow-card: 0 4px 16px rgba(0, 0, 0, 0.34);
+  --storm-card-shadow: 0 4px 16px rgba(0, 0, 0, 0.34);
+  --storm-card-shadow-hover: 0 12px 28px rgba(0, 0, 0, 0.48);
+}
+
+:root[data-storm-theme="DARK"] {
+  color-scheme: dark;
+  --lanta-banner-bg: linear-gradient(135deg, #1E293B 0%, #334155 58%, #475569 100%);
+  --lanta-banner-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
+  --lanta-modal-header-bg: linear-gradient(135deg, #1E293B 0%, #334155 100%);
+  --lanta-wave-opacity: 0.65;
+  --lanta-pill-bg: rgba(255, 255, 255, 0.13);
+  --lanta-pill-hover: rgba(255, 255, 255, 0.22);
+  --lanta-pill-border: rgba(255, 255, 255, 0.22);
+  --lanta-pill-active-bg: #FFFFFF;
+  --lanta-pill-active-fg: #1E293B;
+  --lanta-sky-tint: rgba(56, 189, 248, 0.16);
+  --lanta-sky-text: #7DD3FC;
+  --lanta-emerald-tint: rgba(31, 168, 102, 0.18);
+  --lanta-emerald-text: #6EE7B7;
+  --lanta-amber-tint: rgba(245, 158, 11, 0.20);
+  --lanta-amber-text: #FCD34D;
+  --lanta-red-tint: rgba(239, 68, 68, 0.20);
+  --lanta-red-text: #FCA5A5;
+
+  --storm-bg-primary: #11151C;
+  --storm-bg-header: #1E293B;
+  --storm-bg-glass: #1A202B;
+  --storm-bg-solid: #1A202B;
+  --storm-bg-card: #1A202B;
+  --storm-bg-elevated: #232B39;
+  --storm-bg-card-hover: #222B3A;
+  --storm-bg-input: #131821;
+  --storm-text-primary: #F8FAFC;
+  --storm-text-secondary: #CBD5E1;
+  --storm-text-muted: #94A3B8;
+  --storm-border-subtle: rgba(148, 163, 184, 0.22);
+  --storm-border-highlight: rgba(148, 163, 184, 0.34);
+  --storm-border-active: #38BDF8;
+  --storm-accent: #38BDF8;
+  --storm-accent-hover: #7DD3FC;
+  --storm-accent-deep: #1E7EC8;
+  --storm-accent-text: #7DD3FC;
+  --storm-accent-soft: rgba(56, 189, 248, 0.16);
+  --storm-accent-glow: rgba(56, 189, 248, 0.28);
+  --storm-btn-bg: linear-gradient(135deg, #1E7EC8 0%, #1A6FB5 100%);
+  --storm-btn-bg-hover: linear-gradient(135deg, #2894D1 0%, #1E7EC8 100%);
+  --storm-btn-fg: #FFFFFF;
+  --storm-success: #1FA866;
+  --storm-warning: #F59E0B;
+  --storm-danger: #EF4444;
+  --storm-cyan: #38BDF8;
+  --storm-btn-3d-shadow: 0 4px 12px rgba(0, 0, 0, 0.36);
+  --storm-btn-3d-pressed: 0 1px 4px rgba(0, 0, 0, 0.4);
+  --storm-input-sunken: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  --storm-shadow-card: 0 4px 14px rgba(0, 0, 0, 0.32);
+  --storm-card-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+  --storm-card-shadow-hover: 0 10px 24px rgba(0, 0, 0, 0.46);
+}
+
+:root[data-storm-theme="NIGHT"] {
+  color-scheme: dark;
+  --lanta-banner-bg: linear-gradient(135deg, #081221 0%, #122847 58%, #1C4270 100%);
+  --lanta-banner-shadow: 0 8px 28px rgba(0, 0, 0, 0.72);
+  --lanta-modal-header-bg: linear-gradient(135deg, #0A182B 0%, #17365C 100%);
+  --lanta-wave-opacity: 0.70;
+  --lanta-pill-bg: rgba(255, 255, 255, 0.12);
+  --lanta-pill-hover: rgba(255, 255, 255, 0.22);
+  --lanta-pill-border: rgba(255, 255, 255, 0.22);
+  --lanta-pill-active-bg: #FFFFFF;
+  --lanta-pill-active-fg: #0D223D;
+  --lanta-sky-tint: rgba(96, 165, 250, 0.16);
+  --lanta-sky-text: #93C5FD;
+  --lanta-emerald-tint: rgba(16, 185, 129, 0.18);
+  --lanta-emerald-text: #6EE7B7;
+  --lanta-amber-tint: rgba(245, 158, 11, 0.20);
+  --lanta-amber-text: #FCD34D;
+  --lanta-red-tint: rgba(239, 68, 68, 0.20);
+  --lanta-red-text: #FCA5A5;
+
+  --storm-bg-primary: #000000;
+  --storm-bg-header: #081221;
+  --storm-bg-glass: #0B0F16;
+  --storm-bg-solid: #0B0F16;
+  --storm-bg-card: #0B0F16;
+  --storm-bg-elevated: #131924;
+  --storm-bg-card-hover: #141B27;
+  --storm-bg-input: #05070B;
+  --storm-text-primary: #FFFFFF;
+  --storm-text-secondary: #CBD5E1;
+  --storm-text-muted: #94A3B8;
+  --storm-border-subtle: rgba(148, 163, 184, 0.22);
+  --storm-border-highlight: rgba(148, 163, 184, 0.34);
+  --storm-border-active: #60A5FA;
+  --storm-accent: #60A5FA;
+  --storm-accent-hover: #93C5FD;
+  --storm-accent-deep: #2563EB;
+  --storm-accent-text: #93C5FD;
+  --storm-accent-soft: rgba(96, 165, 250, 0.16);
+  --storm-accent-glow: rgba(96, 165, 250, 0.30);
+  --storm-btn-bg: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+  --storm-btn-bg-hover: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
+  --storm-btn-fg: #FFFFFF;
+  --storm-success: #10B981;
+  --storm-warning: #F59E0B;
+  --storm-danger: #EF4444;
+  --storm-cyan: #38BDF8;
+  --storm-btn-3d-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+  --storm-btn-3d-pressed: 0 1px 4px rgba(0, 0, 0, 0.6);
+  --storm-input-sunken: inset 0 1px 2px rgba(0, 0, 0, 0.55);
+  --storm-shadow-card: 0 4px 16px rgba(0, 0, 0, 0.65);
+  --storm-card-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+  --storm-card-shadow-hover: 0 12px 28px rgba(0, 0, 0, 0.80);
+}
+
+:root[data-storm-theme="EMERALD"] {
+  color-scheme: dark;
+  --lanta-banner-bg: linear-gradient(135deg, #0B5336 0%, #137C49 56%, #1FA866 100%);
+  --lanta-banner-shadow: 0 8px 28px rgba(11, 83, 54, 0.45);
+  --lanta-modal-header-bg: linear-gradient(135deg, #0B5336 0%, #1FA866 100%);
+  --lanta-wave-opacity: 0.86;
+  --lanta-pill-bg: rgba(255, 255, 255, 0.16);
+  --lanta-pill-hover: rgba(255, 255, 255, 0.27);
+  --lanta-pill-border: rgba(255, 255, 255, 0.26);
+  --lanta-pill-active-bg: #FFFFFF;
+  --lanta-pill-active-fg: #137C49;
+  --lanta-sky-tint: rgba(31, 168, 102, 0.18);
+  --lanta-sky-text: #6EE7B7;
+  --lanta-emerald-tint: rgba(31, 168, 102, 0.22);
+  --lanta-emerald-text: #6EE7B7;
+  --lanta-amber-tint: rgba(245, 158, 11, 0.20);
+  --lanta-amber-text: #FCD34D;
+  --lanta-red-tint: rgba(239, 68, 68, 0.20);
+  --lanta-red-text: #FCA5A5;
+
+  --storm-bg-primary: #061510;
+  --storm-bg-header: #0B5336;
+  --storm-bg-glass: #0D251C;
+  --storm-bg-solid: #0D251C;
+  --storm-bg-card: #0D251C;
+  --storm-bg-elevated: #133428;
+  --storm-bg-card-hover: #14392B;
+  --storm-bg-input: #081B14;
+  --storm-text-primary: #ECFDF5;
+  --storm-text-secondary: #B5E5CF;
+  --storm-text-muted: #7EB89E;
+  --storm-border-subtle: rgba(31, 168, 102, 0.26);
+  --storm-border-highlight: rgba(52, 211, 153, 0.38);
+  --storm-border-active: #34D399;
+  --storm-accent: #34D399;
+  --storm-accent-hover: #6EE7B7;
+  --storm-accent-deep: #137C49;
+  --storm-accent-text: #6EE7B7;
+  --storm-accent-soft: rgba(31, 168, 102, 0.18);
+  --storm-accent-glow: rgba(31, 168, 102, 0.34);
+  --storm-btn-bg: linear-gradient(135deg, #1FA866 0%, #137C49 100%);
+  --storm-btn-bg-hover: linear-gradient(135deg, #22C55E 0%, #1FA866 100%);
+  --storm-btn-fg: #FFFFFF;
+  --storm-success: #34D399;
+  --storm-warning: #F59E0B;
+  --storm-danger: #EF4444;
+  --storm-cyan: #38BDF8;
+  --storm-btn-3d-shadow: 0 4px 14px rgba(19, 124, 73, 0.42);
+  --storm-btn-3d-pressed: 0 1px 4px rgba(0, 0, 0, 0.45);
+  --storm-input-sunken: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  --storm-shadow-card: 0 4px 16px rgba(0, 0, 0, 0.34);
+  --storm-card-shadow: 0 4px 16px rgba(0, 0, 0, 0.34);
+  --storm-card-shadow-hover: 0 12px 28px rgba(0, 0, 0, 0.48);
+}
+
+:root[data-storm-theme="CRIMSON"] {
+  color-scheme: dark;
+  --lanta-banner-bg: linear-gradient(135deg, #7F1D1D 0%, #B91C1C 56%, #E11D48 100%);
+  --lanta-banner-shadow: 0 8px 28px rgba(127, 29, 29, 0.48);
+  --lanta-modal-header-bg: linear-gradient(135deg, #881337 0%, #BE123C 100%);
+  --lanta-wave-opacity: 0.82;
+  --lanta-pill-bg: rgba(255, 255, 255, 0.15);
+  --lanta-pill-hover: rgba(255, 255, 255, 0.26);
+  --lanta-pill-border: rgba(255, 255, 255, 0.25);
+  --lanta-pill-active-bg: #FFFFFF;
+  --lanta-pill-active-fg: #9F1239;
+  --lanta-sky-tint: rgba(244, 63, 94, 0.18);
+  --lanta-sky-text: #FDA4AF;
+  --lanta-emerald-tint: rgba(16, 185, 129, 0.18);
+  --lanta-emerald-text: #6EE7B7;
+  --lanta-amber-tint: rgba(245, 158, 11, 0.20);
+  --lanta-amber-text: #FCD34D;
+  --lanta-red-tint: rgba(244, 63, 94, 0.22);
+  --lanta-red-text: #FDA4AF;
+
+  --storm-bg-primary: #16090D;
+  --storm-bg-header: #7F1D1D;
+  --storm-bg-glass: #241016;
+  --storm-bg-solid: #241016;
+  --storm-bg-card: #241016;
+  --storm-bg-elevated: #30161E;
+  --storm-bg-card-hover: #331720;
+  --storm-bg-input: #1B0B10;
+  --storm-text-primary: #FFF1F2;
+  --storm-text-secondary: #FECDD3;
+  --storm-text-muted: #C89BA6;
+  --storm-border-subtle: rgba(244, 63, 94, 0.26);
+  --storm-border-highlight: rgba(251, 113, 133, 0.38);
+  --storm-border-active: #FB7185;
+  --storm-accent: #FB7185;
+  --storm-accent-hover: #FDA4AF;
+  --storm-accent-deep: #BE123C;
+  --storm-accent-text: #FDA4AF;
+  --storm-accent-soft: rgba(244, 63, 94, 0.18);
+  --storm-accent-glow: rgba(244, 63, 94, 0.34);
+  --storm-btn-bg: linear-gradient(135deg, #E11D48 0%, #BE123C 100%);
+  --storm-btn-bg-hover: linear-gradient(135deg, #F43F5E 0%, #E11D48 100%);
+  --storm-btn-fg: #FFFFFF;
+  --storm-success: #10B981;
+  --storm-warning: #F59E0B;
+  --storm-danger: #FB7185;
+  --storm-cyan: #38BDF8;
+  --storm-btn-3d-shadow: 0 4px 14px rgba(190, 18, 60, 0.44);
+  --storm-btn-3d-pressed: 0 1px 4px rgba(0, 0, 0, 0.45);
+  --storm-input-sunken: inset 0 1px 2px rgba(0, 0, 0, 0.38);
+  --storm-shadow-card: 0 4px 16px rgba(0, 0, 0, 0.38);
+  --storm-card-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
+  --storm-card-shadow-hover: 0 12px 28px rgba(0, 0, 0, 0.52);
+}
+
+:root[data-storm-theme="CYBERPUNK"] {
+  color-scheme: dark;
+  --lanta-banner-bg: linear-gradient(135deg, #4A044E 0%, #A21CAF 52%, #0891B2 100%);
+  --lanta-banner-shadow: 0 8px 30px rgba(162, 28, 175, 0.42);
+  --lanta-modal-header-bg: linear-gradient(135deg, #701A75 0%, #0891B2 100%);
+  --lanta-wave-opacity: 0.92;
+  --lanta-pill-bg: rgba(255, 255, 255, 0.16);
+  --lanta-pill-hover: rgba(255, 255, 255, 0.28);
+  --lanta-pill-border: rgba(255, 255, 255, 0.28);
+  --lanta-pill-active-bg: #FFFFFF;
+  --lanta-pill-active-fg: #701A75;
+  --lanta-sky-tint: rgba(232, 121, 249, 0.18);
+  --lanta-sky-text: #F0ABFC;
+  --lanta-emerald-tint: rgba(16, 185, 129, 0.20);
+  --lanta-emerald-text: #6EE7B7;
+  --lanta-amber-tint: rgba(245, 158, 11, 0.22);
+  --lanta-amber-text: #FCD34D;
+  --lanta-red-tint: rgba(244, 63, 94, 0.22);
+  --lanta-red-text: #FDA4AF;
+
+  --storm-bg-primary: #0A0614;
+  --storm-bg-header: #4A044E;
+  --storm-bg-glass: #160D28;
+  --storm-bg-solid: #160D28;
+  --storm-bg-card: #160D28;
+  --storm-bg-elevated: #20143A;
+  --storm-bg-card-hover: #241642;
+  --storm-bg-input: #0F091D;
+  --storm-text-primary: #FAF5FF;
+  --storm-text-secondary: #E9D5FF;
+  --storm-text-muted: #B69AD4;
+  --storm-border-subtle: rgba(232, 121, 249, 0.28);
+  --storm-border-highlight: rgba(34, 211, 238, 0.42);
+  --storm-border-active: #E879F9;
+  --storm-accent: #E879F9;
+  --storm-accent-hover: #F0ABFC;
+  --storm-accent-deep: #A21CAF;
+  --storm-accent-text: #F0ABFC;
+  --storm-accent-soft: rgba(232, 121, 249, 0.18);
+  --storm-accent-glow: rgba(232, 121, 249, 0.36);
+  --storm-btn-bg: linear-gradient(135deg, #D946EF 0%, #0891B2 100%);
+  --storm-btn-bg-hover: linear-gradient(135deg, #E879F9 0%, #06B6D4 100%);
+  --storm-btn-fg: #FFFFFF;
+  --storm-success: #22C55E;
+  --storm-warning: #F59E0B;
+  --storm-danger: #F43F5E;
+  --storm-cyan: #22D3EE;
+  --storm-btn-3d-shadow: 0 4px 16px rgba(217, 70, 239, 0.38);
+  --storm-btn-3d-pressed: 0 1px 4px rgba(0, 0, 0, 0.5);
+  --storm-input-sunken: inset 0 1px 2px rgba(0, 0, 0, 0.42);
+  --storm-shadow-card: 0 4px 18px rgba(0, 0, 0, 0.44);
+  --storm-card-shadow: 0 4px 18px rgba(0, 0, 0, 0.44);
+  --storm-card-shadow-hover: 0 12px 30px rgba(162, 28, 175, 0.32);
+}
+
+/* --------------------------------------------------------------------------
+   2. GLOBAL TYPOGRAPHY & CANVAS (INTRA CLEAN CORPORATE FEEL)
+   -------------------------------------------------------------------------- */
+
+html, body {
+  background: var(--storm-bg-primary) !important;
+  color: var(--storm-text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+body::before,
+body::after {
+  display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. SIGNATURE LANTASERVICE WAVE GRADIENT HEADER BANNER
+   -------------------------------------------------------------------------- */
+
+.storm-header.lanta-header {
+  position: relative;
+  overflow: hidden;
+  background: var(--lanta-banner-bg) !important;
+  border: none !important;
+  border-radius: 22px !important;
+  padding: 16px 20px 15px !important;
+  box-shadow: var(--lanta-banner-shadow) !important;
+  color: #FFFFFF !important;
+}
+
+.lanta-header-wave {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: var(--lanta-wave-opacity);
+}
+
+.storm-header.lanta-header > *:not(.lanta-header-wave) {
+  position: relative;
+  z-index: 2;
+}
+
+.storm-header.lanta-header .logo-radar-wrap {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  box-shadow: 0 6px 18px rgba(10, 38, 71, 0.22);
+  padding: 0;
+  overflow: hidden;
+}
+
+.storm-header.lanta-header .logo-radar-wrap img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.storm-header.lanta-header .brand-title {
+  color: #FFFFFF !important;
+  background: none !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-shadow: 0 1px 2px rgba(10, 38, 71, 0.18);
+}
+
+.storm-header.lanta-header .brand-subtitle {
+  color: rgba(255, 255, 255, 0.90) !important;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.lanta-org-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.20);
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(6px);
+}
+
+.storm-header.lanta-header .version-badge {
+  background: rgba(255, 255, 255, 0.18) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  color: #FFFFFF !important;
+  border-radius: 999px !important;
+  font-weight: 700;
+}
+
+.storm-header.lanta-header .sync-status-indicator {
+  background: rgba(255, 255, 255, 0.18) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  color: #FFFFFF !important;
+  border-radius: 999px !important;
+  padding: 3px 11px !important;
+}
+
+.storm-header.lanta-header .pulse-dot {
+  background: #9AF5C6 !important;
+  box-shadow: 0 0 0 3px rgba(154, 245, 198, 0.28) !important;
+}
+
+/* Frosted Header Controls (Countdown, Theme Select, Profile, Action Buttons, View Mode) */
+.storm-header.lanta-header .countdown-box {
+  background: var(--lanta-pill-bg) !important;
+  border: 1px solid var(--lanta-pill-border) !important;
+  border-radius: 14px !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+  backdrop-filter: blur(6px);
+}
+
+.storm-header.lanta-header .countdown-label {
+  color: rgba(255, 255, 255, 0.84) !important;
+}
+
+.storm-header.lanta-header .countdown-val {
+  color: #FFFFFF !important;
+}
+
+.storm-header.lanta-header .countdown-svg-bg {
+  stroke: rgba(255, 255, 255, 0.28) !important;
+}
+
+.storm-header.lanta-header .countdown-svg-progress {
+  stroke: #9AF5C6 !important;
+}
+
+.storm-header.lanta-header .header-theme-select {
+  background-color: var(--lanta-pill-bg) !important;
+  border: 1px solid var(--lanta-pill-border) !important;
+  color: #FFFFFF !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+  backdrop-filter: blur(6px);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
+}
+
+.storm-header.lanta-header .header-theme-select:hover,
+.storm-header.lanta-header .header-theme-select:focus {
+  background-color: var(--lanta-pill-hover) !important;
+  border-color: rgba(255, 255, 255, 0.55) !important;
+}
+
+/* Native Windows/Chrome option dropdown readability fix */
+.storm-header.lanta-header .header-theme-select option {
+  background-color: var(--storm-bg-card);
+  color: var(--storm-text-primary);
+}
+
+.storm-header.lanta-header .header-actions-v2 {
+  border-top: 1px solid rgba(255, 255, 255, 0.20) !important;
+  padding-top: 11px !important;
+}
+
+.storm-header.lanta-header .storm-btn {
+  border-radius: 12px !important;
+  box-shadow: none !important;
+  backdrop-filter: blur(6px);
+  font-weight: 600;
+}
+
+.storm-header.lanta-header .storm-btn-secondary {
+  background: var(--lanta-pill-bg) !important;
+  border: 1px solid var(--lanta-pill-border) !important;
+  color: #FFFFFF !important;
+}
+
+.storm-header.lanta-header .storm-btn-secondary:hover {
+  background: var(--lanta-pill-hover) !important;
+  border-color: rgba(255, 255, 255, 0.45) !important;
+}
+
+.storm-header.lanta-header .storm-btn-primary {
+  background: var(--lanta-pill-active-bg) !important;
+  color: var(--lanta-pill-active-fg) !important;
+  border: 1px solid rgba(255, 255, 255, 0.90) !important;
+  box-shadow: 0 3px 12px rgba(10, 38, 71, 0.16) !important;
+}
+
+.storm-header.lanta-header .storm-btn-primary:hover {
+  background: #F0F8FF !important;
+  transform: translateY(-1px);
+}
+
+.storm-header.lanta-header .cart-counter-badge {
+  background: var(--storm-accent) !important;
+  color: #FFFFFF !important;
+}
+
+.storm-header.lanta-header .storm-btn-secondary .cart-counter-badge {
+  background: rgba(255, 255, 255, 0.24) !important;
+  color: #FFFFFF !important;
+}
+
+.storm-header.lanta-header .view-mode-group {
+  background: var(--lanta-pill-bg) !important;
+  border: 1px solid var(--lanta-pill-border) !important;
+  border-radius: 12px !important;
+  padding: 3px !important;
+  box-shadow: none !important;
+}
+
+.storm-header.lanta-header .view-mode-btn {
+  color: rgba(255, 255, 255, 0.90) !important;
+  border-radius: 9px !important;
+  background: transparent !important;
+  border: none !important;
+}
+
+.storm-header.lanta-header .view-mode-btn:hover {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #FFFFFF !important;
+}
+
+.storm-header.lanta-header .view-mode-btn.active {
+  background: var(--lanta-pill-active-bg) !important;
+  color: var(--lanta-pill-active-fg) !important;
+  box-shadow: 0 2px 6px rgba(10, 38, 71, 0.14) !important;
+  font-weight: 700;
+}
+
+.storm-header.lanta-header .sync-progress-wrap {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  border-radius: 12px !important;
+  color: #FFFFFF !important;
+}
+
+.storm-header.lanta-header .sync-progress-meta {
+  color: #FFFFFF !important;
+}
+
+.storm-header.lanta-header .sync-progress-track {
+  background: rgba(255, 255, 255, 0.22) !important;
+}
+
+.storm-header.lanta-header .sync-progress-fill {
+  background: #9AF5C6 !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. FILTER PANEL, INPUTS, SELECTS & PILL CHIPS (INTRASERVICE GEOMETRY)
+   -------------------------------------------------------------------------- */
+
+.controls-panel,
+.collapsible-panel,
+.logistics-panel,
+.subcat-panel {
+  background: var(--storm-bg-card) !important;
+  border: 1px solid var(--storm-border-subtle) !important;
+  border-radius: 20px !important;
+  box-shadow: var(--storm-shadow-card) !important;
+}
+
+.storm-input,
+.storm-select,
+.price-input,
+.search-input,
+.logistics-input,
+.deadline-input {
+  background-color: var(--storm-bg-input) !important;
+  border: 1px solid var(--storm-border-subtle) !important;
+  border-radius: 13px !important;
+  color: var(--storm-text-primary) !important;
+  box-shadow: var(--storm-input-sunken) !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.storm-input:focus,
+.storm-select:focus,
+.price-input:focus,
+.search-input:focus,
+.logistics-input:focus,
+.deadline-input:focus {
+  outline: none !important;
+  border-color: var(--storm-accent) !important;
+  box-shadow: 0 0 0 3px var(--storm-accent-glow) !important;
+}
+
+.storm-select option {
+  background-color: var(--storm-bg-card);
+  color: var(--storm-text-primary);
+}
+
+/* Modern Flat-Elevated Corporate Buttons (outside header) */
+.controls-panel .storm-btn-primary,
+.catalog-container .storm-btn-primary,
+.modal-window .storm-btn-primary,
+.storm-btn-primary {
+  background: var(--storm-btn-bg);
+  color: var(--storm-btn-fg);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  box-shadow: var(--storm-btn-3d-shadow);
+  font-weight: 600;
+}
+
+.controls-panel .storm-btn-primary:hover,
+.catalog-container .storm-btn-primary:hover,
+.modal-window .storm-btn-primary:hover {
+  background: var(--storm-btn-bg-hover);
+  transform: translateY(-1px);
+}
+
+.controls-panel .storm-btn-secondary,
+.catalog-container .storm-btn-secondary,
+.modal-window .storm-btn-secondary {
+  background: var(--storm-bg-card);
+  color: var(--storm-text-primary);
+  border: 1px solid var(--storm-border-subtle);
+  border-radius: 12px;
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.controls-panel .storm-btn-secondary:hover,
+.catalog-container .storm-btn-secondary:hover,
+.modal-window .storm-btn-secondary:hover {
+  background: var(--storm-bg-elevated);
+  border-color: var(--storm-accent);
+  color: var(--storm-accent-text);
+}
+
+/* Signature IntraService 999px Pill Tabs & Filter Chips */
+.cat-tab,
+.subcat-chip,
+.toggle-chip,
+.quick-city-btn,
+.quick-deadline-btn,
+.sources-tab-btn {
+  border-radius: 999px !important;
+  background: var(--storm-bg-card) !important;
+  border: 1px solid var(--storm-border-subtle) !important;
+  color: var(--storm-text-secondary) !important;
+  box-shadow: none !important;
+  font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.cat-tab:hover,
+.subcat-chip:hover,
+.toggle-chip:hover,
+.quick-city-btn:hover,
+.quick-deadline-btn:hover,
+.sources-tab-btn:hover {
+  border-color: var(--storm-accent) !important;
+  color: var(--storm-accent-text) !important;
+  background: var(--lanta-sky-tint) !important;
+}
+
+.cat-tab.active,
+.subcat-chip.active,
+.toggle-chip.active,
+.quick-city-btn.active,
+.quick-deadline-btn.active,
+.sources-tab-btn.active {
+  background: var(--storm-btn-bg) !important;
+  border-color: transparent !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 3px 10px var(--storm-accent-glow) !important;
+}
+
+.cat-tab .cat-count,
+.subcat-chip .sub-count {
+  background: var(--lanta-sky-tint) !important;
+  color: var(--lanta-sky-text) !important;
+  border-radius: 999px !important;
+  font-weight: 700;
+}
+
+.cat-tab.active .cat-count,
+.subcat-chip.active .sub-count {
+  background: rgba(255, 255, 255, 0.22) !important;
+  color: #FFFFFF !important;
+}
+
+/* Active Filters Strip */
+.active-filter-pill {
+  background: var(--lanta-sky-tint) !important;
+  color: var(--lanta-sky-text) !important;
+  border: 1px solid var(--storm-border-highlight) !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. PRODUCT CARDS, STATUS PILLS & TABLE VIEW
+   -------------------------------------------------------------------------- */
+
+.product-card,
+.compact-card {
+  background: var(--storm-bg-card) !important;
+  border: 1px solid var(--storm-border-subtle) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--storm-card-shadow) !important;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.product-card:hover,
+.compact-card:hover {
+  border-color: var(--storm-accent) !important;
+  box-shadow: var(--storm-card-shadow-hover) !important;
+  transform: translateY(-2px);
+}
+
+:root[data-storm-theme="LANTA"] .card-image-wrap,
+:root[data-storm-theme="DAY"] .card-image-wrap {
+  background: #F8FBFE !important;
+  border-bottom: 1px solid var(--storm-border-subtle);
+}
+
+.badge-in-stock,
+.stock-badge.in-stock {
+  background: var(--lanta-emerald-tint) !important;
+  color: var(--lanta-emerald-text) !important;
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+  font-weight: 700;
+}
+
+.badge-oem {
+  background: var(--lanta-sky-tint) !important;
+  color: var(--lanta-sky-text) !important;
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+  font-weight: 700;
+}
+
+.badge-compatible {
+  background: var(--lanta-amber-tint) !important;
+  color: var(--lanta-amber-text) !important;
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+  font-weight: 700;
+}
+
+.card-price,
+.price-value {
+  color: var(--storm-text-primary) !important;
+  font-weight: 800;
+}
+
+/* Clean Data Table matching portal.css */
+.catalog-table-wrap {
+  background: var(--storm-bg-card) !important;
+  border: 1px solid var(--storm-border-subtle) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--storm-shadow-card) !important;
+  overflow: hidden;
+}
+
+.catalog-table th {
+  background: var(--storm-bg-elevated) !important;
+  color: var(--storm-text-secondary) !important;
+  border-bottom: 1px solid var(--storm-border-subtle) !important;
+  font-weight: 700;
+}
+
+.catalog-table td {
+  border-bottom: 1px solid var(--storm-border-subtle) !important;
+  color: var(--storm-text-primary);
+}
+
+.catalog-table tr:hover td {
+  background: var(--lanta-sky-tint) !important;
+}
+
+/* --------------------------------------------------------------------------
+   6. MODALS WITH SIGNATURE LANTASERVICE GRADIENT HEADER
+   -------------------------------------------------------------------------- */
+
+.modal-window {
+  background: var(--storm-bg-card) !important;
+  border: 1px solid var(--storm-border-subtle) !important;
+  border-radius: 22px !important;
+  box-shadow: 0 22px 54px rgba(15, 23, 42, 0.28) !important;
+  overflow: hidden;
+}
+
+.modal-header {
+  background: var(--lanta-modal-header-bg) !important;
+  border-bottom: none !important;
+  color: #FFFFFF !important;
+  padding: 16px 20px !important;
+}
+
+.modal-header .modal-title,
+.modal-header .modal-title span,
+.modal-header svg {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF;
+}
+
+.modal-header .modal-close-btn {
+  background: rgba(255, 255, 255, 0.18) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  color: #FFFFFF !important;
+  border-radius: 999px !important;
+}
+
+.modal-header .modal-close-btn:hover {
+  background: rgba(255, 255, 255, 0.30) !important;
+}
+
+.modal-body {
+  background: var(--storm-bg-card) !important;
+}
+
+.modal-footer {
+  background: var(--storm-bg-elevated) !important;
+  border-top: 1px solid var(--storm-border-subtle) !important;
+}
+
+:root[data-storm-theme="LANTA"] .modal-backdrop,
+:root[data-storm-theme="DAY"] .modal-backdrop {
+  background: rgba(15, 34, 58, 0.36) !important;
+}
+
+:root[data-storm-theme="LANTA"] .profile-card,
+:root[data-storm-theme="LANTA"] .workspace-row,
+:root[data-storm-theme="DAY"] .profile-card,
+:root[data-storm-theme="DAY"] .workspace-row {
+  background: #FFFFFF !important;
+  border: 1px solid var(--storm-border-subtle) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 2px 8px rgba(21, 37, 54, 0.04);
+}
+
+/* GitHub Pages / External API Banner */
+.storm-net-banner {
+  background: var(--lanta-sky-tint) !important;
+  border: 1px solid var(--storm-border-highlight) !important;
+  color: var(--lanta-sky-text) !important;
+  border-radius: 14px !important;
+}
+
+/* Pagination */
+.page-btn {
+  background: var(--storm-bg-card) !important;
+  border: 1px solid var(--storm-border-subtle) !important;
+  color: var(--storm-text-primary) !important;
+  border-radius: 11px !important;
+}
+
+.page-btn:hover:not(:disabled) {
+  border-color: var(--storm-accent) !important;
+  background: var(--lanta-sky-tint) !important;
+  color: var(--lanta-sky-text) !important;
+}
+
+.page-btn.active {
+  background: var(--storm-btn-bg) !important;
+  border-color: transparent !important;
+  color: #FFFFFF !important;
+}
+
+/* Summary KPI Strip */
+.stats-summary-bar,
+.catalog-summary-bar {
+  background: var(--storm-bg-card) !important;
+  border: 1px solid var(--storm-border-subtle) !important;
+  border-radius: 16px !important;
+}
+
+/* Light theme explicit polish for legacy DAY rules to also match LANTA */
+:root[data-storm-theme="LANTA"] .modal-body input,
+:root[data-storm-theme="LANTA"] .modal-body select,
+:root[data-storm-theme="LANTA"] .modal-body textarea {
+  background: #FFFFFF !important;
+  border: 1px solid #C9DBEC !important;
+  color: #152536 !important;
+}
+
+:root[data-storm-theme="LANTA"] .sources-list-card,
+:root[data-storm-theme="LANTA"] .source-card,
+:root[data-storm-theme="LANTA"] .compare-offer-card {
+  background: #FFFFFF !important;
+  border: 1px solid #DCE7F2 !important;
+  border-radius: 14px !important;
+}
+
+:root[data-storm-theme="LANTA"] .toast-item {
+  background: #FFFFFF !important;
+  color: #152536 !important;
+  border: 1px solid #DCE7F2 !important;
+  box-shadow: 0 10px 28px rgba(21, 37, 54, 0.14) !important;
+}
+
+
+/* --------------------------------------------------------------------------
+   7. COMPLETE REAL-CLASS COVERAGE (CONTROLS, LOGISTICS, BADGES, TABLES, PAGINATION)
+   -------------------------------------------------------------------------- */
+
+.controls-card,
+.controls-card-v2,
+.subcat-collapsible-wrapper,
+.logistics-control-panel,
+.logistics-summary-banner,
+.catalog-pagination-bar,
+.catalog-table-container {
+  background: var(--storm-bg-card) !important;
+  border: 1px solid var(--storm-border-subtle) !important;
+  border-radius: 20px !important;
+  box-shadow: var(--storm-shadow-card) !important;
+}
+
+.controls-card .subcat-collapsible-wrapper,
+.controls-card .logistics-control-panel {
+  border-radius: 16px !important;
+  box-shadow: none !important;
+  background: var(--storm-bg-elevated) !important;
+}
+
+.search-input-box,
+.price-mini-input,
+.dest-city-input,
+.deadline-date-input {
+  background-color: var(--storm-bg-input) !important;
+  border: 1px solid var(--storm-border-subtle) !important;
+  border-radius: 13px !important;
+  color: var(--storm-text-primary) !important;
+  box-shadow: var(--storm-input-sunken) !important;
+}
+
+.search-input-box:focus,
+.price-mini-input:focus,
+.dest-city-input:focus,
+.deadline-date-input:focus {
+  outline: none !important;
+  border-color: var(--storm-accent) !important;
+  box-shadow: 0 0 0 3px var(--storm-accent-glow) !important;
+}
+
+.dest-dropdown-menu {
+  background: var(--storm-bg-card) !important;
+  border: 1px solid var(--storm-border-highlight) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16) !important;
+}
+
+/* Category tabs, subcategory pills, quick city & deadline chips */
+.cat-tab-btn,
+.subcat-pill,
+.dest-chip-btn,
+.deadline-preset-btn,
+.subcat-toggle-btn,
+.storm-btn-outline,
+.reset-filters-btn {
+  border-radius: 999px !important;
+  background: var(--storm-bg-card) !important;
+  border: 1px solid var(--storm-border-subtle) !important;
+  color: var(--storm-text-secondary) !important;
+  box-shadow: none !important;
+  font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.cat-tab-btn:hover,
+.subcat-pill:hover,
+.dest-chip-btn:hover,
+.deadline-preset-btn:hover,
+.subcat-toggle-btn:hover,
+.storm-btn-outline:hover,
+.reset-filters-btn:hover {
+  border-color: var(--storm-accent) !important;
+  color: var(--storm-accent-text) !important;
+  background: var(--lanta-sky-tint) !important;
+}
+
+.cat-tab-btn.active,
+.subcat-pill.active,
+.dest-chip-btn.active,
+.deadline-preset-btn.active {
+  background: var(--storm-btn-bg) !important;
+  border-color: transparent !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 3px 10px var(--storm-accent-glow) !important;
+}
+
+.cat-tab-btn .cat-count {
+  background: var(--lanta-sky-tint) !important;
+  color: var(--lanta-sky-text) !important;
+  border-radius: 999px !important;
+  font-weight: 700;
+}
+
+.cat-tab-btn.active .cat-count {
+  background: rgba(255, 255, 255, 0.24) !important;
+  color: #FFFFFF !important;
+}
+
+.subcat-active-indicator,
+.logistics-header-badge {
+  background: var(--lanta-sky-tint) !important;
+  color: var(--lanta-sky-text) !important;
+  border: 1px solid var(--storm-border-highlight) !important;
+  border-radius: 999px !important;
+}
+
+.dest-resolve-btn {
+  background: var(--storm-btn-bg) !important;
+  color: #FFFFFF !important;
+  border: none !important;
+  border-radius: 12px !important;
+}
+
+/* Semantic Status Badges (Consistent LantaService Pill Family Across All 10 Themes) */
+.badge-oem,
+.edo-pill,
+.badge-card-pay,
+.payment-score-pill {
+  background: var(--lanta-sky-tint) !important;
+  color: var(--lanta-sky-text) !important;
+  border: 1px solid var(--storm-border-highlight) !important;
+  border-radius: 999px !important;
+}
+
+.badge-price-drop,
+.status-latency-pill,
+.mp-quick-pill {
+  background: var(--lanta-emerald-tint) !important;
+  color: var(--lanta-emerald-text) !important;
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+}
+
+.badge-service-part,
+.badge-compatible {
+  background: var(--lanta-amber-tint) !important;
+  color: var(--lanta-amber-text) !important;
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+}
+
+.badge-live {
+  background: var(--lanta-red-tint) !important;
+  color: var(--lanta-red-text) !important;
+  border: 1px solid transparent !important;
+  border-radius: 999px !important;
+}
+
+.storm-btn-supplier-link {
+  background: var(--lanta-sky-tint) !important;
+  border: 1px solid var(--storm-border-highlight) !important;
+  color: var(--lanta-sky-text) !important;
+  border-radius: 11px !important;
+  box-shadow: none !important;
+}
+
+.storm-btn-supplier-link:hover {
+  background: var(--storm-btn-bg) !important;
+  border-color: transparent !important;
+  color: #FFFFFF !important;
+}
+
+/* Table & Pagination */
+.storm-table th {
+  background: var(--storm-bg-elevated) !important;
+  color: var(--storm-text-secondary) !important;
+  border-bottom: 1px solid var(--storm-border-subtle) !important;
+}
+
+.storm-table td {
+  border-bottom: 1px solid var(--storm-border-subtle) !important;
+  color: var(--storm-text-primary);
+}
+
+.storm-table tbody tr:hover td {
+  background: var(--lanta-sky-tint) !important;
+}
+
+.compare-row-current td {
+  background: var(--lanta-sky-tint) !important;
+}
+
+.pagination-page-btn,
+.btn-load-more {
+  background: var(--storm-bg-card) !important;
+  border: 1px solid var(--storm-border-subtle) !important;
+  color: var(--storm-text-primary) !important;
+  border-radius: 11px !important;
+}
+
+.pagination-page-btn:hover:not(:disabled),
+.btn-load-more:hover:not(:disabled) {
+  border-color: var(--storm-accent) !important;
+  background: var(--lanta-sky-tint) !important;
+  color: var(--lanta-sky-text) !important;
+}
+
+.pagination-page-btn.active {
+  background: var(--storm-btn-bg) !important;
+  border-color: transparent !important;
+  color: #FFFFFF !important;
+}
+
+.pagination-info,
+.pagination-ellipsis {
+  color: var(--storm-text-secondary) !important;
+}
+
+/* Explicit Light-Theme Parity for BOTH LANTA and DAY */
+:root[data-storm-theme="LANTA"] input::placeholder,
+:root[data-storm-theme="LANTA"] textarea::placeholder,
+:root[data-storm-theme="DAY"] input::placeholder,
+:root[data-storm-theme="DAY"] textarea::placeholder {
+  color: var(--storm-text-muted) !important;
+  opacity: 1 !important;
+}
+
+:root[data-storm-theme="LANTA"] .detail-widget-box,
+:root[data-storm-theme="LANTA"] .workspace-item-row,
+:root[data-storm-theme="DAY"] .detail-widget-box,
+:root[data-storm-theme="DAY"] .workspace-item-row {
+  background: #FFFFFF !important;
+  border: 1px solid var(--storm-border-subtle) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 2px 8px rgba(21, 37, 54, 0.04) !important;
+}
+
+:root[data-storm-theme="LANTA"] .supplier-rating,
+:root[data-storm-theme="LANTA"] .stock-val.on-order,
+:root[data-storm-theme="DAY"] .supplier-rating,
+:root[data-storm-theme="DAY"] .stock-val.on-order {
+  color: #92400E !important;
+}
+
+:root[data-storm-theme="LANTA"] .deadline-date-input,
+:root[data-storm-theme="DAY"] .deadline-date-input {
+  color-scheme: light !important;
+}
+
+:root[data-storm-theme="LANTA"] .dnd-overlay .dnd-title,
+:root[data-storm-theme="LANTA"] .dnd-overlay .dnd-subtitle,
+:root[data-storm-theme="DAY"] .dnd-overlay .dnd-title,
+:root[data-storm-theme="DAY"] .dnd-overlay .dnd-subtitle {
+  color: #FFFFFF !important;
+}
+
+:root[data-storm-theme="LANTA"] .dnd-overlay .dnd-icon-ring,
+:root[data-storm-theme="DAY"] .dnd-overlay .dnd-icon-ring {
+  color: #7DD3FC !important;
+}
+
+:root[data-storm-theme="LANTA"] .stat-num,
+:root[data-storm-theme="DAY"] .stat-num {
+  color: var(--storm-accent-deep) !important;
+}

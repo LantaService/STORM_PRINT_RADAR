@@ -1,12 +1,14 @@
 <!DOCTYPE html>
-<html lang="ru" data-storm-theme="MIDNIGHT">
+<html lang="ru" data-storm-theme="LANTA">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>STORM PRINT RADAR 2.1.1 - Мониторинг IT-оборудования, оргтехники, расходников и ЗИП по 112 источникам РФ</title>
-  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="style.css?v=23">
-  <link rel="stylesheet" href="ui_v2.css?v=23">
+  <meta name="theme-color" id="metaThemeColor" content="#1A6FB5">
+  <title>STORM PRINT RADAR 2.2.0 - ЛантаСервис | Мониторинг IT-оборудования, оргтехники, расходников и ЗИП по 112 источникам РФ</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=24">
+  <link rel="stylesheet" href="style.css?v=24">
+  <link rel="stylesheet" href="ui_v2.css?v=24">
+  <link rel="stylesheet" href="lanta_theme.css?v=24">
 </head>
 <body>
 
@@ -32,17 +34,25 @@
       <button type="button" id="btnNetBannerConfig" class="storm-btn storm-btn-secondary storm-btn-sm">Настроить сервер API</button>
     </div>
 
-    <!-- Top Ergonomic Two-Zone Header (No Orphan Wrapping) -->
-    <header class="storm-header storm-header-v2">
+    <!-- Top Signature LantaService Gradient Wave Header -->
+    <header class="storm-header storm-header-v2 lanta-header">
+      <svg class="lanta-header-wave" viewBox="0 0 1440 180" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 112 C 240 58, 520 148, 860 92 C 1120 48, 1300 96, 1440 72" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1.8"/>
+        <path d="M0 124 C 260 72, 540 160, 880 104 C 1140 60, 1310 108, 1440 84" fill="none" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1.5"/>
+        <path d="M0 136 C 280 86, 560 172, 900 116 C 1160 72, 1320 120, 1440 96" fill="none" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1.3"/>
+        <path d="M0 148 C 300 100, 580 182, 920 128 C 1180 84, 1330 132, 1440 108" fill="none" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="1.2"/>
+        <circle cx="1280" cy="24" r="140" fill="#FFFFFF" fill-opacity="0.08"/>
+      </svg>
       <div class="header-top-row">
         <div class="brand-section">
           <div class="logo-radar-wrap">
-            <img src="assets/favicon.svg" alt="STORM PRINT RADAR Logo">
+            <img src="assets/favicon.svg?v=24" alt="LantaService STORM PRINT RADAR">
           </div>
           <div class="brand-text-block">
             <div class="brand-title-row">
               <span class="brand-title">STORM PRINT RADAR</span>
-              <span class="version-badge">2.1.1</span>
+              <span class="lanta-org-pill">ЛантаСервис</span>
+              <span class="version-badge">2.2.0</span>
               <span class="sync-status-indicator compact-status">
                 <span id="syncPulseDot" class="pulse-dot"></span>
                 <span id="syncStatusText">112 источников РФ</span>
@@ -77,11 +87,12 @@
             </div>
           </div>
 
-          <!-- 9 Themes Dropdown -->
+          <!-- 10 LantaService-Styled Themes Dropdown -->
           <select id="themeSelector" class="storm-select header-theme-select" title="Выбор темы оформления">
-            <option value="MIDNIGHT" selected>MIDNIGHT (По умолчанию)</option>
+            <option value="LANTA" selected>ЛантаСервис (По умолчанию)</option>
             <option value="DAY">DAY (Светлая офисная)</option>
-            <option value="STORM">STORM (Глубокий синий)</option>
+            <option value="STORM">STORM (Ланта Ночь - Синий)</option>
+            <option value="MIDNIGHT">MIDNIGHT (Полуночный индиго)</option>
             <option value="OCEAN">OCEAN (Морской циан)</option>
             <option value="DARK">DARK (Графитовый)</option>
             <option value="NIGHT">NIGHT (Чистый OLED)</option>
@@ -848,8 +859,8 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Logic + External Network Adapter + Workspace Features -->
-  <script src="net_adapter.js?v=23"></script>
-  <script src="app.js?v=23"></script>
-  <script src="features.js?v=23"></script>
+  <script src="net_adapter.js?v=24"></script>
+  <script src="app.js?v=24"></script>
+  <script src="features.js?v=24"></script>
 </body>
 </html>

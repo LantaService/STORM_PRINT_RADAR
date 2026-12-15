@@ -23,7 +23,7 @@ from scraper.suppliers_db import SUPPLIERS
 
 class TestStormPrintRadar(unittest.TestCase):
     def test_version_clean(self):
-        self.assertEqual(APP_VERSION, "2.1.1")
+        self.assertEqual(APP_VERSION, "2.2.0")
         self.assertFalse(APP_VERSION.lower().startswith("v"))
 
     def test_suppliers_registry_expanded_and_clean(self):
@@ -185,6 +185,7 @@ class TestStormPrintRadar(unittest.TestCase):
             "scraper/live_extractors.py",
             "static/index.html",
             "static/ui_v2.css",
+            "static/lanta_theme.css",
             "static/features.js",
             "static/net_adapter.js",
             "tools/build_pages.py",
@@ -196,6 +197,15 @@ class TestStormPrintRadar(unittest.TestCase):
                 txt = fh.read()
             for ch in forbidden:
                 self.assertNotIn(ch, txt, f"Forbidden dash {repr(ch)} found in {rel}")
+
+        # Verify all 10 LantaService-styled themes exist in lanta_theme.css and index.html
+        with open(os.path.join(ROOT, "static/lanta_theme.css"), "r", encoding="utf-8") as fh:
+            lanta_css = fh.read()
+        with open(os.path.join(ROOT, "static/index.html"), "r", encoding="utf-8") as fh:
+            idx_html = fh.read()
+        for theme in ("LANTA", "DAY", "STORM", "MIDNIGHT", "OCEAN", "DARK", "NIGHT", "EMERALD", "CRIMSON", "CYBERPUNK"):
+            self.assertIn(f'data-storm-theme="{theme}"', lanta_css)
+            self.assertIn(f'value="{theme}"', idx_html)
 
     def test_public_network_security_guards(self):
         from core.ratelimit import RateLimiter, is_safe_public_url

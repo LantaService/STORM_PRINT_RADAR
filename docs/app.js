@@ -20,7 +20,7 @@
     items: [],
     sources: [],
     cart: JSON.parse(localStorage.getItem("storm_print_radar_cart") || "[]"),
-    theme: localStorage.getItem("storm_theme") || "MIDNIGHT",
+    theme: localStorage.getItem("storm_theme_v22") || "LANTA",
     viewMode: localStorage.getItem("storm_view_mode") || "cards", // 'cards', 'compact', 'table'
     activeCategory: "all",
     activeSubcategory: "all",
@@ -2412,13 +2412,30 @@
   }
 
   // ==========================================================================
-  // 16. THEME SWITCHING (9 THEMES, MIDNIGHT DEFAULT)
+  // 16. THEME SWITCHING (10 LANTASERVICE-STYLED THEMES, LANTA DEFAULT)
   // ==========================================================================
 
+  const THEME_META_COLORS = {
+    LANTA: "#1A6FB5",
+    DAY: "#15568F",
+    STORM: "#0D3B66",
+    MIDNIGHT: "#312E81",
+    OCEAN: "#0B4F6C",
+    DARK: "#1E293B",
+    NIGHT: "#081221",
+    EMERALD: "#0B5336",
+    CRIMSON: "#7F1D1D",
+    CYBERPUNK: "#4A044E",
+  };
+
   function applyTheme(themeName) {
-    state.theme = themeName || "MIDNIGHT";
+    const valid = THEME_META_COLORS[themeName] ? themeName : "LANTA";
+    state.theme = valid;
     document.documentElement.setAttribute("data-storm-theme", state.theme);
     localStorage.setItem("storm_theme", state.theme);
+    localStorage.setItem("storm_theme_v22", state.theme);
+    const metaTheme = document.getElementById("metaThemeColor");
+    if (metaTheme) metaTheme.setAttribute("content", THEME_META_COLORS[state.theme]);
     const sel = document.getElementById("themeSelector");
     if (sel) sel.value = state.theme;
   }

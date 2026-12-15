@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-STORM PRINT RADAR 2.1.1 - Modular HTTP Application & REST/SSE API Server
+STORM PRINT RADAR 2.2.0 - Modular HTTP Application & REST/SSE API Server
 Local & Public Network Ready | SQLite WAL | 112 RF Sources | Multi-User Profiles | SSRF & Rate-Limit Hardened
 """
 
