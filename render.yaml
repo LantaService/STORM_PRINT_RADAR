@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: storm-print-radar
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: RADAR_HOST
+        value: "0.0.0.0"
+      - key: RADAR_DATA_DIR
+        value: /data
+      - key: RADAR_CORS_ORIGINS
+        value: "*"
+      - key: RADAR_TRUST_PROXY
+        value: "1"
+      - key: RADAR_SECURE_COOKIES
+        value: "auto"
+      - key: RADAR_ALLOW_REGISTER
+        value: "1"
+      - key: RADAR_WORKERS
+        value: "4"
+    disk:
+      name: storm-radar-data
+      mountPath: /data
+      sizeGB: 2

@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="ru" data-storm-theme="MIDNIGHT">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STORM PRINT RADAR 2.1.0 - Мониторинг IT-оборудования, оргтехники, расходников и ЗИП по 112 источникам РФ</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="style.css?v=22">
+  <link rel="stylesheet" href="ui_v2.css?v=22">
+</head>
+<body>
+
+  <!-- Fullscreen Drag-and-Drop Overlay for BOM / SKU Lists -->
+  <div id="dndOverlay" class="dnd-overlay" aria-hidden="true">
+    <div class="dnd-icon-ring">
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+        <polyline points="14 2 14 8 20 8"></polyline>
+        <line x1="12" y1="18" x2="12" y2="12"></line>
+        <polyline points="9 15 12 12 15 15"></polyline>
+      </svg>
+    </div>
+    <div class="dnd-title">Перетащите файл спецификации (.xlsx / .txt / .csv)</div>
+    <div class="dnd-subtitle">STORM PRINT RADAR автоматически сопоставит OEM-артикулы по всем поставщикам РФ</div>
+  </div>
+
+  <div class="app-wrapper">
+
+    <!-- GitHub Pages / External API Mode Banner (hidden automatically on same-origin local/VPS server) -->
+    <div id="stormNetBanner" class="storm-net-banner" style="display:none;">
+      <span id="stormNetBannerText" class="storm-net-banner-text"></span>
+      <button type="button" id="btnNetBannerConfig" class="storm-btn storm-btn-secondary storm-btn-sm">Настроить сервер API</button>
+    </div>
+
+    <!-- Top Ergonomic Two-Zone Header (No Orphan Wrapping) -->
+    <header class="storm-header storm-header-v2">
+      <div class="header-top-row">
+        <div class="brand-section">
+          <div class="logo-radar-wrap">
+            <img src="assets/favicon.svg" alt="STORM PRINT RADAR Logo">
+          </div>
+          <div class="brand-text-block">
+            <div class="brand-title-row">
+              <span class="brand-title">STORM PRINT RADAR</span>
+              <span class="version-badge">2.1.0</span>
+              <span class="sync-status-indicator compact-status">
+                <span id="syncPulseDot" class="pulse-dot"></span>
+                <span id="syncStatusText">112 источников РФ</span>
+              </span>
+            </div>
+            <span class="brand-subtitle">Мониторинг <span id="brandSourcesCount">112</span> источников РФ - B2B, дистрибьюторы, ЗИП, серверы и маркетплейсы</span>
+          </div>
+        </div>
+
+        <div class="header-right-cluster">
+          <!-- Live 5-Min Countdown Ring -->
+          <div class="countdown-box" title="Автообновление остатков и цен каждые 5 минут">
+            <svg class="countdown-svg" viewBox="0 0 24 24">
+              <circle class="countdown-svg-bg" cx="12" cy="12" r="9"></circle>
+              <circle id="countdownProgressRing" class="countdown-svg-progress" cx="12" cy="12" r="9"></circle>
+            </svg>
+            <div class="countdown-text-wrap">
+              <span class="countdown-label">Автообновление</span>
+              <span id="countdownVal" class="countdown-val tabular-nums">--:--</span>
+              <script>
+                (function () {
+                  try {
+                    var dl = Number(localStorage.getItem("storm_refresh_deadline_ms") || 0);
+                    var rem = dl > Date.now() ? Math.max(0, Math.round((dl - Date.now()) / 1000)) : 300;
+                    var m = String(Math.floor(rem / 60)).padStart(2, "0");
+                    var s = String(rem % 60).padStart(2, "0");
+                    var el = document.getElementById("countdownVal");
+                    if (el) el.textContent = m + ":" + s;
+                  } catch (_) {}
+                })();
+              </script>
+            </div>
+          </div>
+
+          <!-- 9 Themes Dropdown -->
+          <select id="themeSelector" class="storm-select header-theme-select" title="Выбор темы оформления">
+            <option value="MIDNIGHT" selected>MIDNIGHT (По умолчанию)</option>
+            <option value="DAY">DAY (Светлая офисная)</option>
+            <option value="STORM">STORM (Глубокий синий)</option>
+            <option value="OCEAN">OCEAN (Морской циан)</option>
+            <option value="DARK">DARK (Графитовый)</option>
+            <option value="NIGHT">NIGHT (Чистый OLED)</option>
+            <option value="EMERALD">EMERALD (Изумрудный)</option>
+            <option value="CRIMSON">CRIMSON (Бордовый)</option>
+            <option value="CYBERPUNK">CYBERPUNK (Неоновый)</option>
+          </select>
+
+          <!-- User Profile & Workspace Button -->
+          <button id="btnProfileModal" class="storm-btn storm-btn-secondary header-profile-btn" title="Кабинет закупщика: профиль, избранное, алерты цен, сохраненные спецификации (Alt+P)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+              <circle cx="12" cy="7" r="4"></circle>
+            </svg>
+            <span id="headerProfileLabel">Кабинет</span>
+            <span id="headerAlertDot" class="alert-dot-badge" style="display: none;">0</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Header Toolbar Row -->
+      <div class="header-actions header-actions-v2">
+        <div class="header-actions-left">
+          <button id="btnRefresh" class="storm-btn storm-btn-primary" title="Запустить немедленный парсинг и обновление цен по всем источникам (Alt+R)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <polyline points="1 20 1 14 7 14"></polyline>
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+            </svg>
+            <span>Обновить</span>
+          </button>
+
+          <button id="btnSourcesModal" class="storm-btn storm-btn-secondary" title="Реестр 112 поставщиков РФ, живая телеметрия, статусы обновления и контакты">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+              <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+              <line x1="6" y1="6" x2="6.01" y2="6"></line>
+              <line x1="6" y1="18" x2="6.01" y2="18"></line>
+            </svg>
+            <span>Источники РФ (<span id="sourcesCountBadge">112</span>)</span>
+          </button>
+
+          <button id="btnCartModal" class="storm-btn storm-btn-primary" title="Открыть спецификацию и сформировать заявку B2B (Alt+C)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <path d="M16 10a4 4 0 0 1-8 0"></path>
+            </svg>
+            <span>Спецификация</span>
+            <span id="cartCountBadge" class="cart-counter-badge">0</span>
+          </button>
+
+          <button id="btnFavoritesQuick" class="storm-btn storm-btn-secondary" title="Показать избранные позиции">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+            </svg>
+            <span>Избранное</span>
+            <span id="favoritesCountBadge" class="cart-counter-badge fav-badge">0</span>
+          </button>
+        </div>
+
+        <!-- View Mode Switch -->
+        <div class="view-mode-group">
+          <button id="btnViewCards" class="view-mode-btn active" title="Стандартный режим карточек">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="7" height="7"></rect>
+              <rect x="14" y="3" width="7" height="7"></rect>
+              <rect x="14" y="14" width="7" height="7"></rect>
+              <rect x="3" y="14" width="7" height="7"></rect>
+            </svg>
+            <span>Карточки</span>
+          </button>
+          <button id="btnViewCompact" class="view-mode-btn" title="Компактный режим карточек">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="5" height="5"></rect>
+              <rect x="10" y="3" width="5" height="5"></rect>
+              <rect x="17" y="3" width="5" height="5"></rect>
+              <rect x="3" y="10" width="5" height="5"></rect>
+              <rect x="10" y="10" width="5" height="5"></rect>
+              <rect x="17" y="10" width="5" height="5"></rect>
+            </svg>
+            <span>Компакт</span>
+          </button>
+          <button id="btnViewTable" class="view-mode-btn" title="Табличный B2B-вид">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="8" y1="6" x2="21" y2="6"></line>
+              <line x1="8" y1="12" x2="21" y2="12"></line>
+              <line x1="8" y1="18" x2="21" y2="18"></line>
+              <line x1="3" y1="6" x2="3.01" y2="6"></line>
+              <line x1="3" y1="12" x2="3.01" y2="12"></line>
+              <line x1="3" y1="18" x2="3.01" y2="18"></line>
+            </svg>
+            <span>Таблица</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Sync Progress Bar (Hidden when idle) -->
+      <div id="syncProgressWrap" class="sync-progress-wrap" style="display: none;">
+        <div class="sync-progress-meta">
+          <span id="syncProgressLabel">Опрос источников РФ...</span>
+          <span id="syncProgressStats" class="tabular-nums">0 / 0</span>
+        </div>
+        <div class="sync-progress-track">
+          <div id="syncProgressFill" class="sync-progress-fill" style="width: 0%;"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Compact Ergonomic Controls Card -->
+    <section class="controls-card controls-card-v2">
+      <div class="search-primary-row">
+        <div class="search-input-container">
+          <svg class="search-icon-inside" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="text" id="searchInput" class="storm-input search-input-box" placeholder="Поиск по названию, OEM (CF283A, TK-1170), модели, бренду или поставщику [клавиша /]" autocomplete="off">
+          <button id="btnSearchClear" class="search-clear-btn" title="Очистить поиск">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <button id="btnLiveSearch" class="storm-btn storm-btn-primary" title="Прямой многопоточный онлайн-поиск сразу по нескольким открытым площадкам РФ">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="2" y1="12" x2="22" y2="12"></line>
+            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+          </svg>
+          <span>Живой веб-поиск РФ</span>
+        </button>
+
+        <button id="btnFeedsModal" class="storm-btn storm-btn-secondary" title="Загрузить официальный прайс-лист (YML, XML, CSV, JSON) или подключить API закрытых площадок">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <span>Импорт прайса / API</span>
+        </button>
+
+        <button id="btnBulkModal" class="storm-btn storm-btn-secondary" title="Вставить список OEM-артикулов или перетащить файл спецификации">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="16" y1="13" x2="8" y2="13"></line>
+            <line x1="16" y1="17" x2="8" y2="17"></line>
+          </svg>
+          <span>Пакет артикулов</span>
+        </button>
+      </div>
+
+      <!-- Category Tabs Row -->
+      <div class="category-tabs-row">
+        <button class="cat-tab-btn active" data-cat="all">
+          <span>Все категории</span>
+          <span class="cat-count" id="countAll">0</span>
+        </button>
+        <button class="cat-tab-btn" data-cat="computers_laptops">
+          <span>ПК, Ноутбуки и Серверы</span>
+          <span class="cat-count" id="countComputers">0</span>
+        </button>
+        <button class="cat-tab-btn" data-cat="pc_components">
+          <span>Комплектующие ПК и ноутбуков</span>
+          <span class="cat-count" id="countPcComponents">0</span>
+        </button>
+        <button class="cat-tab-btn" data-cat="printing_tech">
+          <span>Печатающая техника</span>
+          <span class="cat-count" id="countPrintingTech">0</span>
+        </button>
+        <button class="cat-tab-btn" data-cat="consumables">
+          <span>Расходные материалы</span>
+          <span class="cat-count" id="countConsumables">0</span>
+        </button>
+        <button class="cat-tab-btn" data-cat="parts_zip">
+          <span>ЗИП печати и оргтехники</span>
+          <span class="cat-count" id="countPartsZip">0</span>
+        </button>
+      </div>
+
+      <!-- Compact Collapsible Accordion Row: Subcategories + Logistics side-by-side toggles -->
+      <div class="collapsible-panels-stack">
+        <!-- 1. Subcategories Collapsible (collapsed by default on All so products stay above the fold!) -->
+        <div id="subcatCollapsibleWrapper" class="subcat-collapsible-wrapper is-collapsed">
+          <div class="subcat-collapsible-header" id="subcatHeaderToggle" role="button" tabindex="0" aria-expanded="false" title="Развернуть или свернуть типы товаров">
+            <div class="subcat-header-left">
+              <span class="subcat-header-title">Подкатегории и типы товаров</span>
+              <span class="subcat-header-count" id="subcatTypesCountBadge">0 типов</span>
+              <span class="subcat-active-indicator" id="subcatActiveLabel">Выбрано: Все типы</span>
+            </div>
+            <button type="button" id="btnToggleSubcats" class="storm-btn storm-btn-outline storm-btn-sm subcat-toggle-btn">
+              <svg class="subcat-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="18 15 12 9 6 15"></polyline>
+              </svg>
+              <span id="btnToggleSubcatsText">Показать типы</span>
+            </button>
+          </div>
+          <div id="subcatPillsRow" class="subcat-pills-row"></div>
+        </div>
+
+        <!-- 2. Collapsible Destination Settlement Logistics & Target Deadline Panel -->
+        <div id="logisticsCollapsibleWrapper" class="logistics-control-panel is-collapsed">
+          <div class="logistics-panel-header logistics-collapsible-header" id="logisticsHeaderToggle" role="button" tabindex="0" aria-expanded="false" title="Развернуть или свернуть расчет доставки по РФ и плановую дату">
+            <div class="logistics-header-left">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="6" cy="19" r="3"></circle>
+                <path d="M9 19h8.5a4.5 4.5 0 0 0 0-9H6.5a4.5 4.5 0 0 1 0-9H18"></path>
+                <circle cx="18" cy="5" r="3"></circle>
+              </svg>
+              <span class="logistics-header-title">Доставка по РФ и плановая дата заявки</span>
+              <span id="logisticsCompactSummary" class="subcat-active-indicator">Город не выбран - без ограничения срока</span>
+            </div>
+            <div class="logistics-header-right">
+              <span class="logistics-header-badge">СДЭК, Деловые Линии, ПЭК, Почта, Авиа</span>
+              <button type="button" id="btnToggleLogistics" class="storm-btn storm-btn-outline storm-btn-sm subcat-toggle-btn">
+                <svg class="logistics-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="18 15 12 9 6 15"></polyline>
+                </svg>
+                <span id="btnToggleLogisticsText">Настроить маршрут</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="logistics-grid" id="logisticsGridBody">
+            <!-- 1. Destination Settlement Selector -->
+            <div class="logistics-col">
+              <label for="destCityInput" class="logistics-col-label">Куда доставить (Населенный пункт РФ):</label>
+              <div class="dest-autocomplete-wrap">
+                <svg class="dest-input-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                  <circle cx="12" cy="10" r="3"></circle>
+                </svg>
+                <input type="text" id="destCityInput" class="storm-input dest-city-input" placeholder="Город, ПГТ, поселок или село РФ (например: Челябинск, Миасс, Сургут)" autocomplete="off">
+                <button type="button" id="btnClearDestCity" class="dest-clear-btn" title="Очистить населенный пункт" style="display: none;">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                  </svg>
+                </button>
+                <button type="button" id="btnResolveDestCity" class="storm-btn storm-btn-outline dest-resolve-btn" title="Найти точный адрес / поселок по всей РФ через геокодер">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  </svg>
+                  <span>Найти</span>
+                </button>
+                <div id="destCityDropdown" class="dest-dropdown-menu" style="display: none;"></div>
+              </div>
+
+              <div class="dest-quick-chips">
+                <span class="quick-chips-caption">Быстрый выбор:</span>
+                <button type="button" class="dest-chip-btn" data-city="Москва">Москва</button>
+                <button type="button" class="dest-chip-btn" data-city="Санкт-Петербург">Санкт-Петербург</button>
+                <button type="button" class="dest-chip-btn" data-city="Екатеринбург">Екатеринбург</button>
+                <button type="button" class="dest-chip-btn" data-city="Челябинск">Челябинск</button>
+                <button type="button" class="dest-chip-btn" data-city="Новосибирск">Новосибирск</button>
+                <button type="button" class="dest-chip-btn" data-city="Казань">Казань</button>
+                <button type="button" class="dest-chip-btn" data-city="Краснодар">Краснодар</button>
+                <button type="button" class="dest-chip-btn" data-city="Самара">Самара</button>
+                <button type="button" class="dest-chip-btn" data-city="Сургут">Сургут</button>
+                <button type="button" class="dest-chip-btn" data-city="Владивосток">Владивосток</button>
+              </div>
+            </div>
+
+            <!-- 2. Target Application Completion Date & Express Toggle -->
+            <div class="logistics-col">
+              <div class="deadline-col-header">
+                <label for="deadlineDateInput" class="logistics-col-label">Плановая дата выполнения заявки:</label>
+                <label class="toggle-chip express-toggle-chip" id="toggleAllowExpress" title="Учитывать ускоренную авиадоставку ТК СДЭК Экспресс">
+                  <input type="checkbox" id="chkAllowExpress">
+                  <span>Срочный авиа-тариф</span>
+                </label>
+              </div>
+
+              <div class="deadline-controls-wrap">
+                <div class="deadline-input-container">
+                  <svg class="deadline-input-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                  </svg>
+                  <input type="date" id="deadlineDateInput" class="storm-input deadline-date-input" title="Крайний срок получения груза">
+                  <button type="button" id="btnClearDeadline" class="deadline-clear-btn" title="Сбросить дедлайн" style="display: none;">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <line x1="18" y1="6" x2="6" y2="18"></line>
+                      <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="deadline-presets-group">
+                  <button type="button" class="deadline-preset-btn active" data-days="">Без ограничения</button>
+                  <button type="button" class="deadline-preset-btn" data-days="0">Сегодня</button>
+                  <button type="button" class="deadline-preset-btn" data-days="1">Завтра</button>
+                  <button type="button" class="deadline-preset-btn" data-days="3">+3 дня</button>
+                  <button type="button" class="deadline-preset-btn" data-days="5">+5 дней</button>
+                  <button type="button" class="deadline-preset-btn" data-days="7">+7 дней</button>
+                  <button type="button" class="deadline-preset-btn" data-days="14">+14 дней</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Secondary Filters & Sort Row -->
+      <div class="secondary-filters-row">
+        <div class="filter-selects-group">
+          <select id="filterBrand" class="storm-select">
+            <option value="all">Все бренды</option>
+          </select>
+
+          <select id="filterSupplier" class="storm-select">
+            <option value="all">Все поставщики РФ</option>
+          </select>
+
+          <div class="price-range-inputs">
+            <input type="number" id="priceMin" class="storm-input price-mini-input" placeholder="От ₽">
+            <span class="price-dash">-</span>
+            <input type="number" id="priceMax" class="storm-input price-mini-input" placeholder="До ₽">
+          </div>
+        </div>
+
+        <div class="filter-selects-group">
+          <label for="sortSelect" class="sort-label">Сортировка:</label>
+          <select id="sortSelect" class="storm-select">
+            <option value="landed_asc">Итого с доставкой: сначала дешевле</option>
+            <option value="landed_desc">Итого с доставкой: сначала дороже</option>
+            <option value="price_asc">По цене товара: сначала дешевле</option>
+            <option value="price_desc">По цене: сначала дороже</option>
+            <option value="delivery_asc">По скорости доставки</option>
+            <option value="card_pay">По оплате картой онлайн (МИР / СБП)</option>
+            <option value="payment_desc">По удобству оплаты (B2B + Розница)</option>
+            <option value="stock_desc">По остатку на складе</option>
+            <option value="b2b_best" selected>Комплексный B2B-рейтинг</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Fast Toggle Checkboxes -->
+      <div class="fast-toggles-row">
+        <label class="toggle-chip" id="toggleInStock">
+          <input type="checkbox" id="chkInStock">
+          <span>В наличии</span>
+        </label>
+        <label class="toggle-chip" id="toggleCardPay">
+          <input type="checkbox" id="chkCardPay">
+          <span>Оплата картой / СБП</span>
+        </label>
+        <label class="toggle-chip" id="toggleVatEdo">
+          <input type="checkbox" id="chkVatEdo">
+          <span>С НДС 20% + ЭДО</span>
+        </label>
+        <label class="toggle-chip" id="toggleDeferral">
+          <input type="checkbox" id="chkDeferral">
+          <span>Отсрочка платежа</span>
+        </label>
+        <label class="toggle-chip" id="toggleFastDelivery">
+          <input type="checkbox" id="chkFastDelivery">
+          <span>Доставка до 24 ч</span>
+        </label>
+        <label class="toggle-chip" id="toggleOemOnly">
+          <input type="checkbox" id="chkOemOnly">
+          <span>Оригинал OEM</span>
+        </label>
+        <label class="toggle-chip" id="toggleCompatOnly">
+          <input type="checkbox" id="chkCompatOnly">
+          <span>Совместимые / ЗИП</span>
+        </label>
+        <label class="toggle-chip" id="toggleLiveOnly">
+          <input type="checkbox" id="chkLiveOnly">
+          <span>Живой парсинг РФ</span>
+        </label>
+        <label class="toggle-chip toggle-chip-accent" id="toggleFavoritesOnly">
+          <input type="checkbox" id="chkFavoritesOnly">
+          <span>Только избранное</span>
+        </label>
+        <label class="toggle-chip toggle-chip-success" id="togglePriceDrop">
+          <input type="checkbox" id="chkPriceDrop">
+          <span>Снижение цены</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Active Filter Pills & Save Preset Bar -->
+    <div id="activeFiltersBar" class="active-filters-bar" style="display: none;">
+      <div id="activeFilterPills" class="active-filter-pills"></div>
+      <div class="active-filters-actions">
+        <button type="button" id="btnSavePreset" class="storm-btn storm-btn-outline storm-btn-sm" title="Сохранить текущую комбинацию фильтров в кабинет">
+          <span>Сохранить фильтр</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Live Logistics & Deadline Summary Banner -->
+    <div id="logisticsSummaryBanner" class="logistics-summary-banner" style="display: none;">
+      <div class="logistics-banner-main">
+        <div class="logistics-banner-icon-wrap">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="6" cy="19" r="3"></circle>
+            <path d="M9 19h8.5a4.5 4.5 0 0 0 0-9H6.5a4.5 4.5 0 0 1 0-9H18"></path>
+            <circle cx="18" cy="5" r="3"></circle>
+          </svg>
+        </div>
+        <div id="logisticsSummaryContent" class="logistics-summary-content"></div>
+      </div>
+      <div class="logistics-banner-actions">
+        <button type="button" id="btnResetLogistics" class="storm-btn storm-btn-outline storm-btn-sm" title="Сбросить город назначения и плановую дату">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+          <span>Сбросить логистику</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Stats & Feedback Bar -->
+    <div class="stats-summary-bar">
+      <div class="stats-items-block">
+        <div class="stat-item">
+          <span>Найдено предложений:</span>
+          <span id="statFilteredCount" class="stat-num">0</span>
+        </div>
+        <div class="stat-item">
+          <span>Показано:</span>
+          <span id="statShownCount" class="stat-num">0</span>
+        </div>
+        <div class="stat-item">
+          <span>В наличии на складах:</span>
+          <span id="statInStockCount" class="stat-num">0</span>
+        </div>
+        <div class="stat-item">
+          <span>Активных поставщиков:</span>
+          <span id="statSuppliersCount" class="stat-num">0</span>
+        </div>
+      </div>
+
+      <button id="btnResetFilters" class="reset-filters-btn">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+        <span>Сбросить все фильтры</span>
+      </button>
+    </div>
+
+    <!-- Main Catalog Container (Cards & Table) -->
+    <main>
+      <div id="catalogGrid" class="catalog-grid">
+        <!-- Rendered dynamically via app.js -->
+      </div>
+
+      <div id="catalogTableWrap" class="catalog-table-container">
+        <table class="storm-table">
+          <thead>
+            <tr>
+              <th>Фото</th>
+              <th>Наименование и OEM</th>
+              <th>Бренд</th>
+              <th>Наличие и Город</th>
+              <th>Доставка и срок</th>
+              <th>Условия оплаты</th>
+              <th>Поставщик и Контакты</th>
+              <th>Итого с доставкой / Цена</th>
+              <th>Действие</th>
+            </tr>
+          </thead>
+          <tbody id="catalogTableBody">
+            <!-- Rendered dynamically via app.js -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Progressive Infinite Scroll Sentinel & Pagination Controls -->
+      <div id="catalogPaginationBar" class="catalog-pagination-bar">
+        <div class="pagination-info">
+          <span id="paginationInfoText">Показано 0 из 0 предложений (Страница 1 из 1)</span>
+        </div>
+        <div class="pagination-actions">
+          <button id="btnLoadMore" class="btn-load-more">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+            <span id="btnLoadMoreText">Загрузить ещё 60 предложений</span>
+          </button>
+          <div id="paginationNavPages" class="pagination-pages-group"></div>
+        </div>
+        <div id="scrollSentinel" class="scroll-sentinel" aria-hidden="true"></div>
+      </div>
+    </main>
+
+  </div>
+
+  <!-- MODAL 1: PRODUCT DETAIL, OEM COMPARISON & PRICE HISTORY -->
+  <div id="modalDetail" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div class="modal-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <span id="modalDetailTitle">Карточка товара и сравнение цен по OEM</span>
+        </div>
+        <button class="modal-close-btn" data-close-modal title="Закрыть (ESC)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body" id="modalDetailBody">
+        <!-- Populated dynamically via app.js & features.js -->
+      </div>
+      <div class="modal-footer">
+        <button class="storm-btn storm-btn-secondary" data-close-modal>Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: 112 RUSSIAN SOURCES DIRECTORY, TELEMETRY & PER-SOURCE REFRESH -->
+  <div id="modalSources" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div class="modal-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+            <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+            <line x1="6" y1="6" x2="6.01" y2="6"></line>
+            <line x1="6" y1="18" x2="6.01" y2="18"></line>
+          </svg>
+          <span id="modalSourcesTitle">Реестр 112 поставщиков и онлайн-источников РФ</span>
+        </div>
+        <div class="sources-header-tools">
+          <button type="button" id="btnProbeAllSources" class="storm-btn storm-btn-primary storm-btn-sm" title="Проверить доступность и обновить данные по всем 112 источникам РФ">
+            <span>Проверить и обновить все</span>
+          </button>
+          <button class="modal-close-btn" data-close-modal title="Закрыть (ESC)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="sources-modal-tabs" id="sourcesModalTabs">
+          <button type="button" class="sources-tab-btn active" data-sources-tab="all">Все источники РФ</button>
+          <button type="button" class="sources-tab-btn" data-sources-tab="direct">С ценами и складом</button>
+          <button type="button" class="sources-tab-btn" data-sources-tab="live_ok">Живой парсинг OK</button>
+          <button type="button" class="sources-tab-btn" data-sources-tab="marketplaces">Маркетплейсы (МИР/СБП)</button>
+          <button type="button" class="sources-tab-btn" data-sources-tab="b2b">B2B-дистрибьюторы</button>
+          <button type="button" class="sources-tab-btn" data-sources-tab="issues">WAF / Ошибки</button>
+        </div>
+        <input type="text" id="sourcesFilterInput" class="storm-input" placeholder="Фильтр по названию, ассортименту, городу, ИНН, провайдеру ЭДО..." style="width: 100%;">
+        <div style="overflow-x: auto;">
+          <table class="storm-table">
+            <thead>
+              <tr>
+                <th>Статус и пинг</th>
+                <th>Поставщик и каталог</th>
+                <th>Сегмент</th>
+                <th>Город и доставка</th>
+                <th>ИНН</th>
+                <th>ЭДО</th>
+                <th class="col-phone">Телефон</th>
+                <th class="col-email">Email</th>
+                <th style="text-align: right;">Управление и сайт</th>
+              </tr>
+            </thead>
+            <tbody id="sourcesTableBody">
+              <!-- Populated dynamically via app.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="storm-btn storm-btn-secondary" data-close-modal>Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: B2B SPECIFICATION / BOM CART -->
+  <div id="modalCart" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div class="modal-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <path d="M16 10a4 4 0 0 1-8 0"></path>
+          </svg>
+          <span>Спецификация B2B / Заявка на закупку</span>
+        </div>
+        <button class="modal-close-btn" data-close-modal title="Закрыть (ESC)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body" id="modalCartBody">
+        <!-- Populated dynamically via app.js -->
+      </div>
+      <div class="modal-footer modal-footer-wrap">
+        <button id="btnClearCart" class="storm-btn storm-btn-outline">Очистить</button>
+        <button id="btnSaveSpecToProfile" class="storm-btn storm-btn-secondary" title="Сохранить текущую спецификацию в личный кабинет / историю">
+          <span>Сохранить в кабинет</span>
+        </button>
+        <button id="btnExportRealCsv" class="storm-btn storm-btn-secondary" title="Выгрузка спецификации в CSV (UTF-8 для 1С и Excel)">
+          <span>Экспорт .CSV (1С)</span>
+        </button>
+        <button id="btnExportCsv" class="storm-btn storm-btn-secondary" title="Выгрузка спецификации в формат Microsoft Excel (.xlsx) с формулами">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>Экспорт .XLSX</span>
+        </button>
+        <button id="btnCopyBOMRequest" class="storm-btn storm-btn-primary" title="Скопировать готовый текст заявки для отправки по Email / ЭДО">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+          <span>Копировать заявку</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: BULK ARTICLE / OEM LOOKUP -->
+  <div id="modalBulk" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div class="modal-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="16" y1="13" x2="8" y2="13"></line>
+            <line x1="16" y1="17" x2="8" y2="17"></line>
+          </svg>
+          <span>Пакетный поиск по списку артикулов</span>
+        </div>
+        <button class="modal-close-btn" data-close-modal title="Закрыть (ESC)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p style="color: var(--storm-text-muted); font-size: 12.5px;">
+          Вставьте список OEM-номеров или артикулов (по одному на строку или через запятую). Система отфильтрует каталог и покажет наилучшие предложения от всех поставщиков.
+        </p>
+        <textarea id="bulkArticlesInput" class="storm-input" rows="8" placeholder="CF283A&#10;TK-1170&#10;CE285A&#10;MLT-D101S&#10;RM1-4247"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button class="storm-btn storm-btn-secondary" data-close-modal>Отмена</button>
+        <button id="btnApplyBulkSearch" class="storm-btn storm-btn-primary">Применить фильтр</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: OFFICIAL B2B PRICE-LISTS & PARTNER API CONNECTOR -->
+  <div id="modalFeeds" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-window" style="max-width: 1040px;">
+      <div class="modal-header">
+        <div class="modal-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <span>Подключение прайс-листов B2B и партнерских API (YML / XML / CSV / JSON)</span>
+        </div>
+        <button class="modal-close-btn" data-close-modal title="Закрыть (ESC)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size: 13px; line-height: 1.5; color: var(--storm-text-primary); background: var(--storm-bg-input); border: 1px solid var(--storm-border-subtle); border-radius: 8px; padding: 12px 14px;">
+          Подключите официальные выгрузки закрытых дистрибьюторов и маркетплейсов (<strong>Мерлион B2B, ВТТ, Рамис, 3Logic, Комус, ВсеИнструменты, Ситилинк B2B, Ozon Seller API, Яндекс Маркет API</strong>): загрузите файл прайс-листа (<code>.xml</code>, <code>.yml</code>, <code>.csv</code>, <code>.json</code>) или укажите URL фида / API-ключ для автоматического опроса каждые 5 минут.
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+          <div>
+            <label style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 6px; color: var(--storm-text-primary);">Поставщик в реестре:</label>
+            <select id="feedSupplierSelect" class="storm-select" style="width: 100%; height: 38px;"></select>
+          </div>
+          <div>
+            <label style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 6px; color: var(--storm-text-primary);">Файл прайс-листа (.yml, .xml, .csv, .json):</label>
+            <input type="file" id="feedFileInput" class="storm-input" accept=".xml,.yml,.csv,.tsv,.json,.txt" style="width: 100%; padding: 6px 10px;">
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px;">
+          <div>
+            <label style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 6px; color: var(--storm-text-primary);">Прямой URL официального YML/XML/JSON-фида (автоопрос каждые 5 мин):</label>
+            <input type="url" id="feedUrlInput" class="storm-input" placeholder="https://b2b.supplier.ru/export/yml_catalog.xml" style="width: 100%; height: 38px; padding: 0 12px;">
+          </div>
+          <div>
+            <label style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 6px; color: var(--storm-text-primary);">API-ключ / Bearer (опц.):</label>
+            <input type="password" id="feedApiKeyInput" class="storm-input" placeholder="Api-Key / Token" style="width: 100%; height: 38px; padding: 0 12px;">
+          </div>
+          <div>
+            <label style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 6px; color: var(--storm-text-primary);">Client-Id (опц.):</label>
+            <input type="text" id="feedClientIdInput" class="storm-input" placeholder="Client-Id" style="width: 100%; height: 38px; padding: 0 12px;">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="storm-btn storm-btn-secondary" data-close-modal>Закрыть</button>
+        <button id="btnSubmitFeedImport" class="storm-btn storm-btn-primary">Импортировать позиции в каталог</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 6: USER PROFILE, WATCHLIST, PRICE ALERTS, SAVED SPECS & FILTER PRESETS -->
+  <div id="modalProfile" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-window" style="max-width: 960px;">
+      <div class="modal-header">
+        <div class="modal-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <span id="modalProfileTitle">Кабинет закупщика STORM PRINT RADAR</span>
+        </div>
+        <button class="modal-close-btn" data-close-modal title="Закрыть (ESC)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="profile-tabs-row" id="profileTabsRow">
+          <button type="button" class="sources-tab-btn active" data-profile-tab="account">Профиль и вход</button>
+          <button type="button" class="sources-tab-btn" data-profile-tab="alerts">Ценовые алерты (<span id="profileAlertsCount">0</span>)</button>
+          <button type="button" class="sources-tab-btn" data-profile-tab="specs">Сохраненные спецификации (<span id="profileSpecsCount">0</span>)</button>
+          <button type="button" class="sources-tab-btn" data-profile-tab="presets">Сохраненные фильтры (<span id="profilePresetsCount">0</span>)</button>
+          <button type="button" class="sources-tab-btn" data-profile-tab="network">Сеть и сервер API</button>
+        </div>
+        <div id="modalProfileContent" class="profile-tab-content">
+          <!-- Populated dynamically via features.js -->
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="storm-btn storm-btn-secondary" data-close-modal>Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- Application Logic + External Network Adapter + Workspace Features -->
+  <script src="net_adapter.js?v=22"></script>
+  <script src="app.js?v=22"></script>
+  <script src="features.js?v=22"></script>
+</body>
+</html>

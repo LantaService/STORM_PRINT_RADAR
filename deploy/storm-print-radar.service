@@ -1,0 +1,24 @@
+[Unit]
+Description=STORM PRINT RADAR - RF IT & Printing Procurement Aggregator
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=radar
+Group=radar
+WorkingDirectory=/opt/storm-print-radar
+Environment=PYTHONUTF8=1
+Environment=RADAR_HOST=127.0.0.1
+Environment=RADAR_PORT=8765
+Environment=RADAR_DATA_DIR=/opt/storm-print-radar/data
+Environment=RADAR_TRUST_PROXY=1
+Environment=RADAR_SECURE_COOKIES=auto
+EnvironmentFile=-/opt/storm-print-radar/.env
+ExecStart=/opt/storm-print-radar/.venv/bin/python /opt/storm-print-radar/app.py
+Restart=always
+RestartSec=3
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

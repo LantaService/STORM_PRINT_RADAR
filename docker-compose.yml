@@ -1,0 +1,44 @@
+services:
+  radar:
+    build: .
+    container_name: storm-print-radar
+    restart: unless-stopped
+    ports:
+      - "${RADAR_PORT:-8765}:8765"
+    environment:
+      RADAR_HOST: "0.0.0.0"
+      RADAR_PORT: "8765"
+      RADAR_DATA_DIR: "/data"
+      RADAR_PUBLIC_URL: "${RADAR_PUBLIC_URL:-}"
+      RADAR_CORS_ORIGINS: "${RADAR_CORS_ORIGINS:-*}"
+      RADAR_TRUST_PROXY: "1"
+      RADAR_SECURE_COOKIES: "${RADAR_SECURE_COOKIES:-auto}"
+      RADAR_ALLOW_REGISTER: "${RADAR_ALLOW_REGISTER:-1}"
+      RADAR_REFRESH_SEC: "${RADAR_REFRESH_SEC:-300}"
+      RADAR_WORKERS: "${RADAR_WORKERS:-4}"
+    volumes:
+      - radar_data:/data
+
+  # Optional automatic HTTPS reverse proxy (start with: docker compose --profile https up -d)
+  # Set RADAR_DOMAIN=radar.yourdomain.ru in .env first.
+  caddy:
+    image: caddy:2-alpine
+    container_name: storm-print-radar-caddy
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - radar
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      RADAR_DOMAIN: "${RADAR_DOMAIN:-localhost}"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  radar_data:
+  caddy_data:
+  caddy_config:

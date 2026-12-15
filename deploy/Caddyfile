@@ -1,0 +1,16 @@
+{$RADAR_DOMAIN:localhost} {
+    encode zstd gzip
+
+    # Server-Sent Events (SSE) - disable buffering for real-time sync progress
+    @sse path /api/events /api/stream
+    reverse_proxy @sse radar:8765 {
+        flush_interval -1
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-For {remote_host}
+    }
+
+    reverse_proxy radar:8765 {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-For {remote_host}
+    }
+}

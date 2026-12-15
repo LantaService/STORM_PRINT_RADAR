@@ -1,0 +1,560 @@
+/* STORM PRINT RADAR 2.0.1 - UI v2 Layout, Polish, Profiles, Sparklines & Source Telemetry */
+
+/* ---- 1. Balanced Two-Zone Header (Eliminates Orphan Wrapping) ---- */
+.storm-header.storm-header-v2 {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 12px 18px;
+  margin-bottom: 12px;
+}
+
+.header-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.header-right-cluster {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.compact-status {
+  margin-left: 6px;
+  padding: 2px 9px;
+  font-size: 11.5px;
+  border-radius: 999px;
+  background: var(--storm-bg-input);
+  border: 1px solid var(--storm-border-subtle);
+}
+
+.header-theme-select {
+  min-width: 185px;
+  height: 36px;
+  padding: 6px 32px 6px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.header-profile-btn {
+  position: relative;
+  height: 36px;
+}
+
+.alert-dot-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--storm-danger);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.header-actions.header-actions-v2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--storm-border-subtle);
+}
+
+.header-actions-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fav-badge {
+  background: var(--storm-accent-soft);
+  color: var(--storm-accent-text);
+  border: 1px solid var(--storm-border-subtle);
+}
+
+/* ---- 2. Live Sync Progress Bar ---- */
+.sync-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--storm-bg-input);
+  border: 1px solid var(--storm-border-subtle);
+}
+
+.sync-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--storm-accent-text);
+}
+
+.sync-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.sync-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--storm-accent), var(--storm-cyan));
+  transition: width 0.25s ease;
+}
+
+/* ---- 3. Compact Above-the-Fold Controls & Collapsible Logistics ---- */
+.controls-card.controls-card-v2 {
+  padding: 12px 16px;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.collapsible-panels-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.logistics-control-panel.is-collapsed .logistics-grid {
+  display: none;
+}
+
+.logistics-collapsible-header {
+  cursor: pointer;
+  user-select: none;
+  margin-bottom: 0 !important;
+}
+
+.logistics-control-panel:not(.is-collapsed) .logistics-collapsible-header {
+  margin-bottom: 10px !important;
+}
+
+.logistics-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.logistics-chevron {
+  transition: transform 0.2s ease;
+}
+
+.logistics-control-panel.is-collapsed .logistics-chevron {
+  transform: rotate(180deg);
+}
+
+/* Fix input clear-button & date-picker padding overlaps */
+.dest-city-input {
+  padding-right: 118px !important;
+}
+
+.dest-clear-btn {
+  right: 88px !important;
+}
+
+.deadline-date-input {
+  padding-right: 40px !important;
+}
+
+.deadline-clear-btn {
+  right: 36px !important;
+}
+
+.search-input-box {
+  padding-right: 38px !important;
+}
+
+.price-dash {
+  color: var(--storm-text-primary);
+  font-weight: 700;
+}
+
+.sort-label {
+  color: var(--storm-text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Double-arrow kill guarantee across all browsers */
+select.storm-select {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  padding-right: 32px !important;
+}
+
+/* ---- 4. Active Filters & Preset Bar ---- */
+.active-filters-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: var(--storm-bg-glass);
+  border: 1px solid var(--storm-border-subtle);
+}
+
+.active-filter-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.active-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--storm-accent-soft);
+  border: 1px solid var(--storm-accent);
+  color: var(--storm-text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.active-filter-pill button {
+  background: transparent;
+  border: none;
+  color: var(--storm-text-primary);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+  opacity: 0.8;
+}
+
+.active-filter-pill button:hover {
+  opacity: 1;
+}
+
+.toggle-chip-accent.active {
+  border-color: var(--storm-warning) !important;
+  background: rgba(245, 158, 11, 0.16) !important;
+}
+
+.toggle-chip-success.active {
+  border-color: var(--storm-success) !important;
+  background: rgba(16, 185, 129, 0.16) !important;
+}
+
+/* ---- 5. Favorite Star Button on Cards & Tables ---- */
+.fav-star-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--storm-border-subtle);
+  background: var(--storm-bg-input);
+  color: var(--storm-text-secondary);
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+  flex-shrink: 0;
+}
+
+.fav-star-btn:hover {
+  border-color: var(--storm-warning);
+  color: var(--storm-warning);
+  transform: scale(1.06);
+}
+
+.fav-star-btn.is-fav {
+  border-color: var(--storm-warning);
+  background: rgba(245, 158, 11, 0.18);
+  color: var(--storm-warning);
+}
+
+.fav-star-btn.is-fav svg {
+  fill: var(--storm-warning);
+}
+
+/* ---- 6. Per-Source Honest Status Pills ---- */
+.sources-header-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.src-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.src-status-live_ok {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: var(--storm-success);
+}
+
+.src-status-cached_ok {
+  background: rgba(56, 189, 248, 0.15);
+  border: 1px solid rgba(56, 189, 248, 0.40);
+  color: var(--storm-cyan);
+}
+
+.src-status-b2b_ready {
+  background: var(--storm-accent-soft);
+  border: 1px solid var(--storm-border-subtle);
+  color: var(--storm-accent-text);
+}
+
+.src-status-waf {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: var(--storm-warning);
+}
+
+.src-status-error {
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: var(--storm-danger);
+}
+
+.btn-refresh-src.is-busy {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* ---- 7. Price History Sparkline & Target Alert Widget inside Detail Modal ---- */
+.detail-analytics-strip {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 14px;
+}
+
+.detail-widget-box {
+  background: var(--storm-bg-card);
+  border: 1px solid var(--storm-border-subtle);
+  border-radius: 10px;
+  padding: 12px 14px;
+  box-shadow: var(--storm-shadow-card);
+}
+
+.detail-widget-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--storm-text-primary);
+  margin-bottom: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.sparkline-svg {
+  width: 100%;
+  height: 54px;
+  display: block;
+}
+
+.sparkline-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--storm-accent-text);
+}
+
+.alert-create-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.alert-create-row input {
+  flex: 1;
+  height: 36px;
+}
+
+/* ---- 8. User Profile, Auth & Saved Workspace Modal ---- */
+.profile-tabs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.profile-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.profile-card {
+  background: var(--storm-bg-card);
+  border: 1px solid var(--storm-border-subtle);
+  border-radius: 12px;
+  padding: 18px;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
+}
+
+.profile-card h4 {
+  margin: 0 0 12px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--storm-text-primary);
+}
+
+.profile-field {
+  margin-bottom: 12px;
+}
+
+.profile-field label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 5px;
+  color: var(--storm-text-secondary);
+}
+
+.profile-field input {
+  width: 100%;
+  height: 38px;
+  background: var(--storm-bg-input);
+  border: 1px solid var(--storm-border-subtle);
+}
+
+.workspace-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.workspace-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--storm-bg-card);
+  border: 1px solid var(--storm-border-subtle);
+}
+
+/* Light DAY theme refinements: crisp pure-white surfaces, airy backdrop, zero muddy gray */
+:root[data-storm-theme="DAY"] .modal-backdrop {
+  background: rgba(15, 23, 42, 0.28);
+  backdrop-filter: blur(6px);
+}
+
+:root[data-storm-theme="DAY"] .modal-window {
+  background: #FFFFFF;
+  box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.08);
+}
+
+:root[data-storm-theme="DAY"] .modal-header,
+:root[data-storm-theme="DAY"] .modal-footer {
+  background: #FFFFFF;
+}
+
+:root[data-storm-theme="DAY"] .profile-card,
+:root[data-storm-theme="DAY"] .detail-widget-box,
+:root[data-storm-theme="DAY"] .workspace-item-row {
+  background: #FFFFFF;
+  border-color: #E2E8F0;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+:root[data-storm-theme="DAY"] .storm-input,
+:root[data-storm-theme="DAY"] .storm-select {
+  background-color: #FFFFFF;
+  border-color: #CBD5E1;
+}
+
+:root[data-storm-theme="DAY"] .storm-input:focus,
+:root[data-storm-theme="DAY"] .storm-select:focus {
+  border-color: var(--storm-accent);
+  box-shadow: 0 0 0 3px rgba(109, 40, 217, 0.14);
+}
+
+:root[data-storm-theme="DAY"] .sources-tab-btn {
+  background: #FFFFFF;
+  border-color: #CBD5E1;
+  color: #1E293B;
+}
+
+:root[data-storm-theme="DAY"] .sources-tab-btn:hover {
+  background: #F5F3FF;
+  border-color: var(--storm-accent);
+}
+
+:root[data-storm-theme="DAY"] .sources-tab-btn.active {
+  background: var(--storm-accent);
+  border-color: var(--storm-accent);
+  color: #FFFFFF;
+}
+
+.workspace-item-row.alert-triggered {
+  border-color: var(--storm-success);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.modal-footer-wrap {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .detail-analytics-strip,
+  .profile-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* GitHub Pages / External API Mode Banner */
+.storm-net-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--storm-border-active);
+  background: var(--storm-accent-soft);
+  font-size: 12.5px;
+  color: var(--storm-text-primary);
+}
+.storm-net-banner-text {
+  flex: 1 1 280px;
+  line-height: 1.4;
+}
+[data-storm-theme="DAY"] .storm-net-banner {
+  background: #F5F3FF;
+  border-color: #C4B5FD;
+  color: #1E1B4B;
+}

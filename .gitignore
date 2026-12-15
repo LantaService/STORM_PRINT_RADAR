@@ -1,0 +1,42 @@
+# Portable Python runtime & virtualenvs
+runtime/
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local databases, caches, logs, and user-uploaded private price lists / API credentials
+data/radar.db
+data/radar.db-wal
+data/radar.db-shm
+data/catalog_cache.json
+data/b2b_feeds.json
+data/custom_settlements.json
+data/*.log
+data/*.sqlite*
+data/incoming_prices/*
+!data/incoming_prices/README_IMPORT.txt
+
+# Environment files, secrets, certificates, and keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.pfx
+*.p12
+secrets/
+credentials*.json
+
+# Temporary and OS files
+WORK/
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

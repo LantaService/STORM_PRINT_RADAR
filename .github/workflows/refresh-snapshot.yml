@@ -1,0 +1,41 @@
+name: Refresh GitHub Pages Snapshot
+
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Build refreshed snapshot for GitHub Pages
+        env:
+          PYTHONUTF8: "1"
+        run: python tools/build_pages.py --scrape --max-items 2400
+
+      - name: Commit updated snapshot if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git status --porcelain docs/ | grep -q .; then
+            git add docs/
+            git commit -m "chore(pages): refresh catalog snapshot"
+            git push
+          else
+            echo "No changes in docs/snapshot.json"
+          fi
