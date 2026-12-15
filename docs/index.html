@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" id="metaThemeColor" content="#1A6FB5">
-  <title>STORM PRINT RADAR 2.2.0 - ЛантаСервис | Мониторинг IT-оборудования, оргтехники, расходников и ЗИП по 112 источникам РФ</title>
-  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=24">
-  <link rel="stylesheet" href="style.css?v=24">
-  <link rel="stylesheet" href="ui_v2.css?v=24">
-  <link rel="stylesheet" href="lanta_theme.css?v=24">
+  <title>STORM PRINT RADAR 2.2.1 - ЛантаСервис | Мониторинг IT-оборудования, оргтехники, расходников и ЗИП по 112 источникам РФ</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=25">
+  <link rel="stylesheet" href="style.css?v=25">
+  <link rel="stylesheet" href="ui_v2.css?v=25">
+  <link rel="stylesheet" href="lanta_theme.css?v=25">
 </head>
 <body>
 
@@ -28,11 +28,8 @@
 
   <div class="app-wrapper">
 
-    <!-- GitHub Pages / External API Mode Banner (hidden automatically on same-origin local/VPS server) -->
-    <div id="stormNetBanner" class="storm-net-banner" style="display:none;">
-      <span id="stormNetBannerText" class="storm-net-banner-text"></span>
-      <button type="button" id="btnNetBannerConfig" class="storm-btn storm-btn-secondary storm-btn-sm">Настроить сервер API</button>
-    </div>
+    <!-- Sticky Compact Dock: LantaService Wave Header + Filters -->
+    <div id="stickyTopDock" class="sticky-top-dock">
 
     <!-- Top Signature LantaService Gradient Wave Header -->
     <header class="storm-header storm-header-v2 lanta-header">
@@ -46,13 +43,13 @@
       <div class="header-top-row">
         <div class="brand-section">
           <div class="logo-radar-wrap">
-            <img src="assets/favicon.svg?v=24" alt="LantaService STORM PRINT RADAR">
+            <img src="assets/favicon.svg?v=25" alt="LantaService STORM PRINT RADAR">
           </div>
           <div class="brand-text-block">
             <div class="brand-title-row">
               <span class="brand-title">STORM PRINT RADAR</span>
               <span class="lanta-org-pill">ЛантаСервис</span>
-              <span class="version-badge">2.2.0</span>
+              <span class="version-badge">2.2.1</span>
               <span class="sync-status-indicator compact-status">
                 <span id="syncPulseDot" class="pulse-dot"></span>
                 <span id="syncStatusText">112 источников РФ</span>
@@ -100,6 +97,16 @@
             <option value="CRIMSON">CRIMSON (Бордовый)</option>
             <option value="CYBERPUNK">CYBERPUNK (Неоновый)</option>
           </select>
+
+          <!-- Compact API Server Config Button (visible in GitHub Pages / Remote API mode without extra banner) -->
+          <button type="button" id="btnNetBannerConfig" class="storm-btn storm-btn-secondary header-api-btn" style="display:none;" title="Настроить подключение к внешнему серверу API">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="2" y1="12" x2="22" y2="12"></line>
+              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+            </svg>
+            <span id="btnNetBannerLabel">Сервер API</span>
+          </button>
 
           <!-- User Profile & Workspace Button -->
           <button id="btnProfileModal" class="storm-btn storm-btn-secondary header-profile-btn" title="Кабинет закупщика: профиль, избранное, алерты цен, сохраненные спецификации (Alt+P)">
@@ -246,6 +253,13 @@
           </svg>
           <span>Пакет артикулов</span>
         </button>
+
+        <button type="button" id="btnToggleFiltersCompact" class="storm-btn storm-btn-outline filter-dock-toggle-btn" title="Свернуть или развернуть дополнительные фильтры для большей области каталога">
+          <svg class="filter-dock-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="18 15 12 9 6 15"></polyline>
+          </svg>
+          <span id="btnToggleFiltersCompactText">Фильтры</span>
+        </button>
       </div>
 
       <!-- Category Tabs Row -->
@@ -276,6 +290,8 @@
         </button>
       </div>
 
+      <!-- Extra Filter Rows (can be collapsed in one click for maximum catalog space) -->
+      <div id="filtersExtraRows" class="filters-extra-rows">
       <!-- Compact Collapsible Accordion Row: Subcategories + Logistics side-by-side toggles -->
       <div class="collapsible-panels-stack">
         <!-- 1. Subcategories Collapsible (collapsed by default on All so products stay above the fold!) -->
@@ -479,7 +495,9 @@
           <span>Снижение цены</span>
         </label>
       </div>
+      </div><!-- /filtersExtraRows -->
     </section>
+    </div><!-- /stickyTopDock -->
 
     <!-- Active Filter Pills & Save Preset Bar -->
     <div id="activeFiltersBar" class="active-filters-bar" style="display: none;">
@@ -859,8 +877,8 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Logic + External Network Adapter + Workspace Features -->
-  <script src="net_adapter.js?v=24"></script>
-  <script src="app.js?v=24"></script>
-  <script src="features.js?v=24"></script>
+  <script src="net_adapter.js?v=25"></script>
+  <script src="app.js?v=25"></script>
+  <script src="features.js?v=25"></script>
 </body>
 </html>

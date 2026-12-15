@@ -23,7 +23,7 @@ from scraper.suppliers_db import SUPPLIERS
 
 class TestStormPrintRadar(unittest.TestCase):
     def test_version_clean(self):
-        self.assertEqual(APP_VERSION, "2.2.0")
+        self.assertEqual(APP_VERSION, "2.2.1")
         self.assertFalse(APP_VERSION.lower().startswith("v"))
 
     def test_suppliers_registry_expanded_and_clean(self):

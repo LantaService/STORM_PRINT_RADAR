@@ -1049,7 +1049,42 @@
     loadWorkspaceState,
   };
 
+  function initStickyDock() {
+    const dock = document.getElementById("stickyTopDock");
+    if (!dock) return;
+
+    const btn = document.getElementById("btnToggleFiltersCompact");
+    const btnTxt = document.getElementById("btnToggleFiltersCompactText");
+    const applyCompact = (collapsed) => {
+      dock.classList.toggle("filters-collapsed", collapsed);
+      if (btn) btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      if (btnTxt) btnTxt.textContent = collapsed ? "Показать фильтры" : "Свернуть фильтры";
+      try { localStorage.setItem("storm_filters_compact", collapsed ? "1" : "0"); } catch (_) {}
+    };
+
+    if (btn) {
+      btn.addEventListener("click", () => {
+        applyCompact(!dock.classList.contains("filters-collapsed"));
+      });
+      const saved = localStorage.getItem("storm_filters_compact");
+      applyCompact(saved === "1");
+    }
+
+    let rafPending = false;
+    const onScroll = () => {
+      if (rafPending) return;
+      rafPending = true;
+      window.requestAnimationFrame(() => {
+        rafPending = false;
+        dock.classList.toggle("is-scrolled", window.scrollY > 36);
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
+    initStickyDock();
     initCollapsiblePanels();
     bindExtraActions();
     loadWorkspaceState();

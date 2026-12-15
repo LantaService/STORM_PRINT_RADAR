@@ -945,23 +945,26 @@
   // =========================================================================
 
   function updateNetBanner() {
-    const host = document.getElementById("stormNetBanner");
-    if (!host) return;
+    const btn = document.getElementById("btnNetBannerConfig");
+    const lbl = document.getElementById("btnNetBannerLabel");
+    if (!btn) return;
     if (mode === "same_origin") {
-      host.style.display = "none";
+      btn.style.display = "none";
       return;
     }
-    host.style.display = "flex";
-    const infoEl = document.getElementById("stormNetBannerText");
-    if (!infoEl) return;
+    btn.style.display = "inline-flex";
     if (mode === "static_snapshot") {
       const dt = snapshotData && snapshotData.generated_at
         ? new Date(snapshotData.generated_at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })
         : "...";
       const cnt = snapshotData ? snapshotData.items.length.toLocaleString("ru-RU") : "...";
-      infoEl.textContent = `Режим GitHub Pages (снапшот от ${dt}, ${cnt} позиций из 112 источников РФ). Для живого парсинга и общих профилей подключите внешний сервер API.`;
+      if (lbl) lbl.textContent = "Сервер API";
+      btn.classList.remove("header-api-online");
+      btn.title = `Режим GitHub Pages (снапшот от ${dt}, ${cnt} позиций из 112 источников РФ). Нажмите, чтобы подключить живой сервер API.`;
     } else {
-      infoEl.textContent = `Подключен живой сервер API: ${apiBase}`;
+      if (lbl) lbl.textContent = "API онлайн";
+      btn.classList.add("header-api-online");
+      btn.title = `Подключен живой сервер API: ${apiBase}. Нажмите для настройки.`;
     }
   }
 

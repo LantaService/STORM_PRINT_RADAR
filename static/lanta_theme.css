@@ -1422,3 +1422,314 @@ body::after {
 :root[data-storm-theme="DAY"] .stat-num {
   color: var(--storm-accent-deep) !important;
 }
+
+
+/* --------------------------------------------------------------------------
+   8. STICKY COMPACT TOP DOCK (PINNED HEADER + COMPACT FILTERS, 2.2.1)
+   -------------------------------------------------------------------------- */
+
+.app-wrapper {
+  padding-top: 0 !important;
+}
+
+.sticky-top-dock {
+  position: sticky;
+  top: 0;
+  z-index: 45;
+  padding: 8px 0 8px;
+  background: var(--storm-bg-primary);
+  transition: box-shadow 0.18s ease, padding 0.18s ease;
+}
+
+.sticky-top-dock.is-scrolled {
+  padding: 5px 0 6px;
+}
+
+.sticky-top-dock.is-scrolled .controls-card.controls-card-v2 {
+  box-shadow: 0 10px 26px rgba(15, 34, 58, 0.14) !important;
+}
+
+/* Compact Header Banner */
+.sticky-top-dock .storm-header.lanta-header {
+  border-radius: 16px !important;
+  padding: 8px 14px 8px !important;
+  gap: 6px !important;
+  margin-bottom: 0 !important;
+}
+
+.sticky-top-dock .header-top-row {
+  gap: 8px !important;
+}
+
+.sticky-top-dock .storm-header.lanta-header .logo-radar-wrap {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 10px !important;
+}
+
+.sticky-top-dock .storm-header.lanta-header .brand-title {
+  font-size: 16px !important;
+  line-height: 1.15 !important;
+}
+
+.sticky-top-dock .storm-header.lanta-header .brand-subtitle {
+  font-size: 11px !important;
+  line-height: 1.2 !important;
+  margin-top: 1px !important;
+  transition: opacity 0.15s ease, max-height 0.15s ease;
+}
+
+.sticky-top-dock.is-scrolled .storm-header.lanta-header .brand-subtitle {
+  display: none !important;
+}
+
+.sticky-top-dock .lanta-org-pill,
+.sticky-top-dock .storm-header.lanta-header .version-badge,
+.sticky-top-dock .storm-header.lanta-header .sync-status-indicator {
+  padding: 2px 8px !important;
+  font-size: 10.5px !important;
+  line-height: 1.25 !important;
+}
+
+.sticky-top-dock .storm-header.lanta-header .countdown-box {
+  padding: 3px 9px !important;
+  gap: 6px !important;
+  border-radius: 10px !important;
+}
+
+.sticky-top-dock .storm-header.lanta-header .countdown-svg {
+  width: 18px !important;
+  height: 18px !important;
+}
+
+.sticky-top-dock .storm-header.lanta-header .countdown-label {
+  font-size: 9.5px !important;
+  line-height: 1.05 !important;
+}
+
+.sticky-top-dock .storm-header.lanta-header .countdown-val {
+  font-size: 11.5px !important;
+  line-height: 1.1 !important;
+}
+
+.sticky-top-dock .storm-header.lanta-header .header-theme-select {
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 3px 26px 3px 9px !important;
+  font-size: 11.5px !important;
+  border-radius: 10px !important;
+}
+
+.sticky-top-dock .storm-header.lanta-header .header-actions-v2 {
+  padding-top: 6px !important;
+  margin-top: 0 !important;
+  gap: 6px !important;
+}
+
+.sticky-top-dock .storm-header.lanta-header .header-actions-left {
+  gap: 6px !important;
+}
+
+.sticky-top-dock .storm-header.lanta-header .storm-btn {
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+  border-radius: 10px !important;
+  gap: 5px !important;
+}
+
+.sticky-top-dock .storm-header.lanta-header .header-api-btn.header-api-online {
+  border-color: rgba(154, 245, 198, 0.72) !important;
+}
+
+.sticky-top-dock .storm-header.lanta-header .view-mode-group {
+  padding: 2px !important;
+  border-radius: 10px !important;
+}
+
+.sticky-top-dock .storm-header.lanta-header .view-mode-btn {
+  height: 26px !important;
+  padding: 2px 9px !important;
+  font-size: 11.5px !important;
+  border-radius: 8px !important;
+}
+
+/* Compact Pinned Controls & Filters Card */
+.sticky-top-dock .controls-card.controls-card-v2 {
+  margin-top: 6px !important;
+  margin-bottom: 0 !important;
+  padding: 8px 12px !important;
+  gap: 6px !important;
+  border-radius: 16px !important;
+}
+
+.sticky-top-dock .search-primary-row {
+  gap: 6px !important;
+}
+
+.sticky-top-dock .search-input-box {
+  height: 34px !important;
+  min-height: 34px !important;
+  font-size: 12.5px !important;
+  border-radius: 11px !important;
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+}
+
+.sticky-top-dock .search-primary-row .storm-btn {
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 4px 11px !important;
+  font-size: 12px !important;
+  border-radius: 11px !important;
+  white-space: nowrap;
+}
+
+.filter-dock-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.filter-dock-chevron {
+  transition: transform 0.18s ease;
+}
+
+.sticky-top-dock.filters-collapsed .filter-dock-chevron {
+  transform: rotate(180deg);
+}
+
+.sticky-top-dock.filters-collapsed .filters-extra-rows {
+  display: none !important;
+}
+
+.filters-extra-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Compact Category Tabs */
+.sticky-top-dock .category-tabs-row {
+  gap: 5px !important;
+  padding: 0 !important;
+}
+
+.sticky-top-dock .cat-tab-btn {
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+  min-height: 28px !important;
+}
+
+.sticky-top-dock .cat-tab-btn .cat-count {
+  padding: 1px 6px !important;
+  font-size: 10.5px !important;
+}
+
+/* Side-by-Side Compact Accordions (expand full-width when opened!) */
+.sticky-top-dock .collapsible-panels-stack {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+}
+
+.sticky-top-dock .subcat-collapsible-wrapper:not(.is-collapsed),
+.sticky-top-dock .logistics-control-panel:not(.is-collapsed) {
+  grid-column: 1 / -1 !important;
+}
+
+.sticky-top-dock .subcat-collapsible-wrapper,
+.sticky-top-dock .logistics-control-panel {
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 12px !important;
+}
+
+.sticky-top-dock .subcat-collapsible-header,
+.sticky-top-dock .logistics-collapsible-header {
+  padding: 5px 10px !important;
+  min-height: 32px !important;
+  gap: 6px !important;
+}
+
+.sticky-top-dock .subcat-header-title,
+.sticky-top-dock .logistics-header-title {
+  font-size: 12px !important;
+  white-space: nowrap;
+}
+
+.sticky-top-dock .subcat-header-count,
+.sticky-top-dock .subcat-active-indicator,
+.sticky-top-dock .logistics-header-badge {
+  font-size: 10.5px !important;
+  padding: 1px 7px !important;
+}
+
+.sticky-top-dock .logistics-header-badge {
+  display: none !important;
+}
+
+.sticky-top-dock .subcat-toggle-btn {
+  padding: 2px 8px !important;
+  min-height: 24px !important;
+  font-size: 11px !important;
+}
+
+/* Compact Secondary Selects & Toggles */
+.sticky-top-dock .secondary-filters-row {
+  gap: 6px !important;
+}
+
+.sticky-top-dock .secondary-filters-row .storm-select,
+.sticky-top-dock .secondary-filters-row .price-mini-input {
+  height: 30px !important;
+  min-height: 30px !important;
+  padding-top: 3px !important;
+  padding-bottom: 3px !important;
+  font-size: 12px !important;
+  border-radius: 10px !important;
+}
+
+.sticky-top-dock .sort-label {
+  font-size: 11.5px !important;
+}
+
+.sticky-top-dock .fast-toggles-row {
+  gap: 5px !important;
+}
+
+.sticky-top-dock .toggle-chip {
+  padding: 3px 9px !important;
+  font-size: 11.5px !important;
+  min-height: 25px !important;
+}
+
+/* Bound expanded panels inside sticky dock so catalog never gets pushed completely off-screen */
+.sticky-top-dock .subcat-pills-row {
+  max-height: 155px;
+  overflow-y: auto;
+  padding: 6px 10px 8px !important;
+}
+
+.sticky-top-dock .logistics-grid {
+  padding: 8px 10px !important;
+}
+
+/* Keep small mobile viewports comfortable */
+@media (max-width: 960px) {
+  .sticky-top-dock .collapsible-panels-stack {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .sticky-top-dock {
+    position: static;
+  }
+  .sticky-top-dock .storm-header.lanta-header {
+    position: sticky;
+    top: 0;
+    z-index: 45;
+  }
+}
