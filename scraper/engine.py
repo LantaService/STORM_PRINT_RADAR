@@ -39,6 +39,7 @@ from core.storage import RadarStorage, utc_now_iso
 from core.taxonomy import normalize_category_and_sub
 from .http_client import SHARED_SESSION, probe_source_health
 from .live_extractors import LIVE_SITE_CONFIGS, sync_configured_site, live_search_multi_source
+from .b2b_connectors import get_auth_profile, sync_authenticated_supplier, SUPPLIER_AUTH_PROFILES
 from .suppliers_db import SUPPLIERS, SUPPLIERS_MAP, INITIAL_CATALOG
 from .feed_connector import (
     parse_feed_payload,
@@ -125,9 +126,10 @@ class RadarEngine:
         self.executor = ThreadPoolExecutor(max_workers=SCRAPER_MAX_WORKERS, thread_name_prefix="RadarWorker")
         self.storage = RadarStorage()
 
-        # Load sources & persisted telemetry
+        # Load sources & persisted telemetry (clean up any archived/dead domains)
         self.sources: List[Dict[str, Any]] = [dict(s) for s in SUPPLIERS]
         self.sources_map: Dict[str, Dict[str, Any]] = {s["id"]: s for s in self.sources}
+        self.storage.cleanup_archived_sources(set(self.sources_map.keys()))
         self.source_telemetry: Dict[str, Dict[str, Any]] = self.storage.load_source_statuses()
         self.oem_photo_map: Dict[str, str] = {}
         self.model_photo_map: Dict[tuple, str] = {}
@@ -460,10 +462,15 @@ class RadarEngine:
             "standardcopy", "holodilnik", "promelec",
         } | set(LIVE_SITE_CONFIGS.keys())
 
+        connected_accounts = self.storage.list_supplier_credentials_masked()
         for s in self.sources:
             sid = s["id"]
             direct_c = counts.get(sid, 0)
             tel = self.source_telemetry.get(sid) or {}
+            acc = connected_accounts.get(sid)
+            s["account_connected"] = acc is not None
+            s["account_info"] = acc
+            s["auth_profile"] = get_auth_profile(sid, s)
             s["direct_items_count"] = direct_c
             s["bridge_items_count"] = 0
             s["items_count"] = direct_c
@@ -476,7 +483,16 @@ class RadarEngine:
                 s["latency_ms"] = int(tel["latency_ms"])
 
             t_status = tel.get("status") or ""
-            if sid in builtin_live_ids:
+            if acc and direct_c > 0 and t_status != "auth_error":
+                s["has_live_scraper"] = sid in builtin_live_ids
+                s["integration_mode"] = "b2b_account"
+                s["status"] = "live_ok"
+                s["gateway_status_label"] = f"B2B аккаунт подключен ({direct_c} поз.)"
+            elif acc and t_status == "auth_error":
+                s["has_live_scraper"] = sid in builtin_live_ids
+                s["status"] = "error"
+                s["gateway_status_label"] = f"B2B ошибка: {s['error_message'] or 'проверьте вход'}"
+            elif sid in builtin_live_ids:
                 s["has_live_scraper"] = True
                 if t_status == "live_ok" or (direct_c > 0 and t_status != "error"):
                     s["integration_mode"] = "live_http"
@@ -717,13 +733,22 @@ class RadarEngine:
 
         items: List[Dict[str, Any]] = []
         tel: Dict[str, Any] = {}
-        if supplier_id in LIVE_SITE_CONFIGS:
+        saved_creds = self.storage.get_supplier_credentials(supplier_id)
+        if saved_creds:
+            items, tel = sync_authenticated_supplier(sup, saved_creds)
+            self.storage.update_supplier_credentials_result(
+                supplier_id,
+                "connected" if items else "error",
+                len(items),
+                tel.get("error_message", ""),
+            )
+        if not items and supplier_id in LIVE_SITE_CONFIGS:
             items, tel = sync_configured_site(sup)
-        elif supplier_id in builtin_map:
+        elif not items and supplier_id in builtin_map:
             _, items, tels = self._run_builtin_scraper_with_telemetry(sup["name"], [supplier_id], builtin_map[supplier_id])
             tel = tels[0] if tels else {}
             items = [i for i in items if (i.get("supplier") or {}).get("id") == supplier_id]
-        else:
+        elif not items and not saved_creds:
             # Check registered B2B feed for this supplier first, plus portal health probe
             now = utc_now_iso()
             for fcfg in load_registered_feeds():
@@ -732,7 +757,7 @@ class RadarEngine:
                         items.extend(fetch_remote_feed(fcfg, sup))
                     except Exception:
                         pass
-            info = probe_source_health(sup.get("website", ""), timeout=5.0)
+            info = probe_source_health(sup.get("website", ""), timeout=6.0)
             err = str(info.get("error") or "")
             st = "live_ok" if items else ("reachable" if info["ok"] else ("waf" if ("WAF" in err or info["http_code"] in (401, 403, 429, 498)) else "error"))
             tel = {
@@ -764,6 +789,89 @@ class RadarEngine:
             "source": self.sources_map[supplier_id],
         }
 
+    def list_supplier_accounts(self) -> Dict[str, Any]:
+        """Return safe masked supplier account statuses & auth profiles (never returns secrets)."""
+        accounts = self.storage.list_supplier_credentials_masked()
+        return {
+            "ok": True,
+            "accounts": accounts,
+            "profiles": SUPPLIER_AUTH_PROFILES,
+        }
+
+    def connect_supplier_account(
+        self,
+        supplier_id: str,
+        auth_type: str = "login_password",
+        login: str = "",
+        password: str = "",
+        api_key: str = "",
+        client_id: str = "",
+        feed_url: str = "",
+    ) -> Dict[str, Any]:
+        """Encrypt & save supplier B2B credentials locally, then immediately run authenticated sync."""
+        sup = self.sources_map.get(supplier_id)
+        if not sup:
+            return {"ok": False, "message": f"Поставщик «{supplier_id}» не найден"}
+        if not any((login.strip(), password.strip(), api_key.strip(), client_id.strip(), feed_url.strip())):
+            existing = self.storage.get_supplier_credentials(supplier_id)
+            if not existing:
+                return {"ok": False, "message": "Укажите логин/пароль, API-ключ или ссылку на защищенный прайс"}
+
+        self.storage.save_supplier_credentials(
+            supplier_id=supplier_id,
+            auth_type=auth_type or get_auth_profile(supplier_id, sup).get("auth_type", "login_password"),
+            login=login.strip(),
+            password=password.strip(),
+            api_key=api_key.strip(),
+            client_id=client_id.strip(),
+            feed_url=feed_url.strip(),
+        )
+        creds = self.storage.get_supplier_credentials(supplier_id)
+        items, tel = sync_authenticated_supplier(sup, creds or {})
+        upd, added = self._merge_fresh_items(items) if items else (0, 0)
+        err_msg = tel.get("error_message") or ""
+        self.storage.update_supplier_credentials_result(
+            supplier_id,
+            "connected" if items else ("error" if err_msg else "saved"),
+            len(items),
+            err_msg,
+        )
+        self.source_telemetry[supplier_id] = tel
+        self.storage.save_source_statuses([tel])
+        with self.lock:
+            self._recalculate_source_counts()
+        self.broadcast("source_updated", {"supplier_id": supplier_id, "source": self.sources_map[supplier_id]})
+        masked = self.storage.list_supplier_credentials_masked().get(supplier_id)
+        if items:
+            msg = f"Аккаунт «{sup['name']}» подключен: загружено {len(items)} позиций (новых: {added}, обновлено: {upd})"
+        else:
+            msg = err_msg or f"Учетные данные «{sup['name']}» сохранены в зашифрованном хранилище"
+        return {
+            "ok": True,
+            "connected_with_items": len(items) > 0,
+            "supplier_id": supplier_id,
+            "items_loaded": len(items),
+            "added": added,
+            "updated": upd,
+            "message": msg,
+            "account": masked,
+            "source": self.sources_map[supplier_id],
+        }
+
+    def disconnect_supplier_account(self, supplier_id: str) -> Dict[str, Any]:
+        """Remove locally saved supplier credentials."""
+        deleted = self.storage.delete_supplier_credentials(supplier_id)
+        with self.lock:
+            self._recalculate_source_counts()
+        if supplier_id in self.sources_map:
+            self.broadcast("source_updated", {"supplier_id": supplier_id, "source": self.sources_map[supplier_id]})
+        return {
+            "ok": True,
+            "deleted": deleted,
+            "supplier_id": supplier_id,
+            "message": "Учетные данные поставщика удалены из локальной БД" if deleted else "Подключение не найдено",
+        }
+
     def _perform_sync(self, force_probe_all: bool = False):
         """5-Minute Live Auto-Refresh Wave across ALL 32+ live RF scrapers + B2B feeds + portal health."""
         with self.lock:
@@ -793,7 +901,8 @@ class RadarEngine:
                 ("Promelec", ["promelec"], self._sync_live_promelec),
             ]
             config_sids = [sid for sid in LIVE_SITE_CONFIGS.keys() if sid in self.sources_map]
-            total_jobs = len(builtin_jobs) + len(config_sids) + 1
+            account_sids = [sid for sid in self.storage.list_supplier_credentials_masked().keys() if sid in self.sources_map]
+            total_jobs = len(builtin_jobs) + len(config_sids) + len(account_sids) + 1
             self.sync_progress = {"done": 0, "total": total_jobs, "current": "Запуск синхронизации...", "live_fetched": 0}
             self.broadcast("sync_start", {"timestamp": utc_now_iso(), "total_jobs": total_jobs})
 
@@ -803,6 +912,11 @@ class RadarEngine:
             for sid in config_sids:
                 sup = self.sources_map[sid]
                 futures[self.executor.submit(sync_configured_site, sup)] = sup["name"]
+            for sid in account_sids:
+                sup = self.sources_map[sid]
+                creds = self.storage.get_supplier_credentials(sid)
+                if creds:
+                    futures[self.executor.submit(sync_authenticated_supplier, sup, creds)] = f"B2B: {sup['name']}"
             futures[self.executor.submit(self._sync_registered_b2b_feeds)] = "B2B Фиды и папка прайсов"
 
             fresh_items: List[Dict[str, Any]] = []

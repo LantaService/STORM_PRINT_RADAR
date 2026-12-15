@@ -9387,6 +9387,7 @@ INITIAL_CATALOG: List[Dict[str, Any]] = [
 try:
     from scraper.extra_suppliers import apply_supplier_extensions as _apply_supplier_extensions
     SUPPLIERS = _apply_supplier_extensions(SUPPLIERS)
+    SUPPLIERS_MAP = {s["id"]: s for s in SUPPLIERS}
 except Exception:
     pass
 

@@ -18,16 +18,19 @@ from core.storage import RadarStorage
 from core.taxonomy import CATEGORIES, SUBCATEGORY_ALIASES, normalize_category_and_sub
 from core.xlsx_export import build_bom_csv_bytes, build_bom_xlsx_bytes
 from scraper.logistics import calculate_item_logistics, resolve_settlement
-from scraper.suppliers_db import SUPPLIERS
+from scraper.suppliers_db import SUPPLIERS, SUPPLIERS_MAP
 
 
 class TestStormPrintRadar(unittest.TestCase):
     def test_version_clean(self):
-        self.assertEqual(APP_VERSION, "2.2.1")
+        self.assertEqual(APP_VERSION, "2.3.0")
         self.assertFalse(APP_VERSION.lower().startswith("v"))
 
     def test_suppliers_registry_expanded_and_clean(self):
-        self.assertGreaterEqual(len(SUPPLIERS), 110)
+        self.assertGreaterEqual(len(SUPPLIERS), 108)
+        self.assertEqual(len(SUPPLIERS), len(SUPPLIERS_MAP))
+        for dead_id in ("pleer_ru", "computermarket", "kcentr", "ziporg"):
+            self.assertNotIn(dead_id, SUPPLIERS_MAP)
         ids = [s["id"] for s in SUPPLIERS]
         self.assertEqual(len(ids), len(set(ids)), "Duplicate supplier IDs found")
         self.assertNotIn("pleer_ru", ids)
@@ -175,6 +178,7 @@ class TestStormPrintRadar(unittest.TestCase):
             "app.py",
             "core/config.py",
             "core/ratelimit.py",
+            "core/vault.py",
             "core/taxonomy.py",
             "core/storage.py",
             "core/auth.py",
@@ -183,6 +187,7 @@ class TestStormPrintRadar(unittest.TestCase):
             "scraper/http_client.py",
             "scraper/extra_suppliers.py",
             "scraper/live_extractors.py",
+            "scraper/b2b_connectors.py",
             "static/index.html",
             "static/ui_v2.css",
             "static/lanta_theme.css",
@@ -235,6 +240,45 @@ class TestStormPrintRadar(unittest.TestCase):
 
         # Public IP literal allowed
         self.assertTrue(is_safe_public_url("https://8.8.8.8/image.png"))
+
+    def test_vault_and_encrypted_supplier_credentials(self):
+        from core.vault import encrypt_secret, decrypt_secret, mask_hint
+        from core.storage import RadarStorage
+
+        with tempfile.TemporaryDirectory() as td:
+            kp = os.path.join(td, ".vault.key")
+            ct = encrypt_secret("SuperSecretB2BPass!2026", key_path=kp)
+            self.assertTrue(ct.startswith("v1:"))
+            self.assertNotIn("SuperSecret", ct)
+            self.assertEqual(decrypt_secret(ct, key_path=kp), "SuperSecretB2BPass!2026")
+            # Tampering must fail MAC check
+            bad = ct[:-4] + ("AAAA" if not ct.endswith("AAAA") else "BBBB")
+            self.assertEqual(decrypt_secret(bad, key_path=kp), "")
+            self.assertEqual(mask_hint("buyer@lantaservice.com"), "bu***@lantaservice.com")
+
+            dbp = os.path.join(td, "test_creds.db")
+            st = RadarStorage(dbp)
+            st.save_supplier_credentials(
+                supplier_id="ocs",
+                auth_type="api_key",
+                login="partner@lanta.ru",
+                password="MyPassword999",
+                api_key="OCS-SECRET-API-KEY-12345",
+                feed_url="https://example.com/price.xml",
+            )
+            masked = st.list_supplier_credentials_masked()
+            self.assertIn("ocs", masked)
+            self.assertEqual(masked["ocs"]["login_hint"], "pa***@lanta.ru")
+            self.assertTrue(masked["ocs"]["has_password"])
+            self.assertTrue(masked["ocs"]["has_api_key"])
+            self.assertNotIn("MyPassword999", str(masked))
+            self.assertNotIn("OCS-SECRET-API-KEY-12345", str(masked))
+
+            dec = st.get_supplier_credentials("ocs")
+            self.assertEqual(dec["password"], "MyPassword999")
+            self.assertEqual(dec["api_key"], "OCS-SECRET-API-KEY-12345")
+            self.assertTrue(st.delete_supplier_credentials("ocs"))
+            self.assertIsNone(st.get_supplier_credentials("ocs"))
 
 
 if __name__ == "__main__":

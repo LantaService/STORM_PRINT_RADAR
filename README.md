@@ -1,6 +1,6 @@
-# STORM PRINT RADAR 2.2.1
+# STORM PRINT RADAR 2.3.0
 
-**Агрегатор и B2B-мониторинг IT-оборудования, оргтехники, расходных материалов и ЗИП по 112 источникам РФ в фирменном стиле ЛантаСервис (10 тем оформления).**
+**Агрегатор и B2B-мониторинг IT-оборудования, оргтехники, расходных материалов и ЗИП по 109 проверенным источникам РФ в фирменном стиле ЛантаСервис (10 тем оформления).**
 
 Веб-приложение с локальным и публичным (внешняя сеть / Docker / VPS / GitHub Pages) режимами работы, SQLite WAL хранилищем, историей цен, сквозным расчетом логистики по городам РФ, экспортом спецификаций в `.XLSX` / `.CSV (1С)` и личным кабинетом закупщика.
 
@@ -11,7 +11,7 @@
 
 ## Возможности
 
-- **112 источников РФ**: 32 живых HTTP-парсера (ZIPZIP, RAMIS, VTT, X-Com, INKMARKET, Pantum-Shop, Lazerka, ChipDip, Regard, KNS, PrintMall, OGO1, NBDoc, NAG, AND-Pro, Originalam, Scanberry, E2E4, Mertech, ServerMall, Quartz1, Smart-T, Toner-Pro, ITtelo, WestComp, PartsDirect, BigGeek и др.) + официальный импорт B2B-фидов (YML / XML / CSV / JSON / API Ozon, Wildberries, Яндекс.Маркет, дистрибьюторы).
+- **109 проверенных источников РФ**: ~45 живых HTTP-парсеров без логина (ZIPZIP, RAMIS, VTT, X-Com, INKMARKET, Pantum-Shop, Lazerka, ChipDip, Regard, KNS, PrintMall, OGO1, NBDoc, NAG, AND-Pro, Originalam, Scanberry, E2E4, Mertech, ServerMall, Quartz1, Smart-T, Toner-Pro, ITtelo, WestComp, PartsDirect, BigGeek, НИКС, ОЛДИ, CompDay, Форофис, Принтер-Плоттер, Профилайн, Булат, ИмПринтс, InkSystem, Онлайн-Касса, Полирам, Алларт, Сима-ленд и др.) + **вход в B2B-аккаунты и API поставщиков** (Merlion, OCS, Treolan, Marvel, NetLab, ЭТМ iPRO, Самсон-Опт, Ozon, Wildberries, Яндекс Маркет) с локальным шифрованием в `data/radar.db`.
 - **Честные данные**: без выдуманных цен и фейковых остатков; каждый источник имеет прозрачный статус проверки (`live_ok`, `b2b_ready`, `waf`).
 - **Каноническая таксономия**: 5 категорий и 40 русских подкатегорий без дублей и сырых английских ключей.
 - **Кабинет закупщика**:

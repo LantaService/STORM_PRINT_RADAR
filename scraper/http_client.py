@@ -125,9 +125,13 @@ def fetch_url(
     return None, "", 0, ms, last_err
 
 
-def probe_source_health(url: str, timeout: float = 5.0) -> Dict[str, object]:
-    """Fast reachability check for any supplier website/portal."""
-    r, txt, code, ms, err = fetch_url(url, timeout=(3.0, timeout), retries=0)
+SLOW_PROBE_DOMAINS = ("printer-plotter.ru", "zip-m.ru", "fortdialog.ru", "bulat-group.ru", "allart-service.ru")
+
+
+def probe_source_health(url: str, timeout: float = 6.0) -> Dict[str, object]:
+    """Fast reachability check for any supplier website/portal (with extended timeout for slow RF hosts)."""
+    eff_timeout = max(timeout, 13.0) if any(d in (url or "").lower() for d in SLOW_PROBE_DOMAINS) else timeout
+    r, txt, code, ms, err = fetch_url(url, timeout=(4.5, eff_timeout), retries=1 if eff_timeout > 10.0 else 0)
     return {
         "ok": bool(code == 200 and not err),
         "http_code": code,

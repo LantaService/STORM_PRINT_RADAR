@@ -473,6 +473,17 @@
       return makeJsonResponse({ ok: true, feeds: [] });
     }
 
+    if (path === "/api/supplier-accounts") {
+      return makeJsonResponse({ ok: true, accounts: {}, profiles: {} });
+    }
+
+    if (path.startsWith("/api/supplier-accounts/")) {
+      return makeJsonResponse({
+        ok: false,
+        message: "Подключение B2B-аккаунтов поставщиков требует подключенного живого сервера API (пароли не хранятся в GitHub Pages).",
+      }, 400);
+    }
+
     if (path === "/api/logistics/settlements") {
       const q = (sp.get("q") || "").trim().toLowerCase();
       const lim = Math.min(80, Number(sp.get("limit") || 35) || 35);

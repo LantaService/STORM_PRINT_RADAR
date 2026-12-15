@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" id="metaThemeColor" content="#1A6FB5">
-  <title>STORM PRINT RADAR 2.2.1 - ЛантаСервис | Мониторинг IT-оборудования, оргтехники, расходников и ЗИП по 112 источникам РФ</title>
-  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=25">
-  <link rel="stylesheet" href="style.css?v=25">
-  <link rel="stylesheet" href="ui_v2.css?v=25">
-  <link rel="stylesheet" href="lanta_theme.css?v=25">
+  <title>STORM PRINT RADAR 2.3.0 - ЛантаСервис | Мониторинг IT-оборудования, оргтехники, расходников и ЗИП по 109 источникам РФ</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=26">
+  <link rel="stylesheet" href="style.css?v=26">
+  <link rel="stylesheet" href="ui_v2.css?v=26">
+  <link rel="stylesheet" href="lanta_theme.css?v=26">
 </head>
 <body>
 
@@ -49,13 +49,13 @@
             <div class="brand-title-row">
               <span class="brand-title">STORM PRINT RADAR</span>
               <span class="lanta-org-pill">ЛантаСервис</span>
-              <span class="version-badge">2.2.1</span>
+              <span class="version-badge">2.3.0</span>
               <span class="sync-status-indicator compact-status">
                 <span id="syncPulseDot" class="pulse-dot"></span>
-                <span id="syncStatusText">112 источников РФ</span>
+                <span id="syncStatusText">109 источников РФ</span>
               </span>
             </div>
-            <span class="brand-subtitle">Мониторинг <span id="brandSourcesCount">112</span> источников РФ - B2B, дистрибьюторы, ЗИП, серверы и маркетплейсы</span>
+            <span class="brand-subtitle">Мониторинг <span id="brandSourcesCount">109</span> источников РФ - B2B, дистрибьюторы, ЗИП, серверы и маркетплейсы</span>
           </div>
         </div>
 
@@ -139,7 +139,7 @@
               <line x1="6" y1="6" x2="6.01" y2="6"></line>
               <line x1="6" y1="18" x2="6.01" y2="18"></line>
             </svg>
-            <span>Источники РФ (<span id="sourcesCountBadge">112</span>)</span>
+            <span>Источники РФ (<span id="sourcesCountBadge">109</span>)</span>
           </button>
 
           <button id="btnCartModal" class="storm-btn storm-btn-primary" title="Открыть спецификацию и сформировать заявку B2B (Alt+C)">
@@ -873,12 +873,39 @@
     </div>
   </div>
 
+  <!-- MODAL 7: SUPPLIER B2B ACCOUNT / API LOGIN -->
+  <div id="modalSupplierAuth" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-window" style="max-width: 640px;">
+      <div class="modal-header">
+        <div class="modal-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          <span id="modalSupplierAuthTitle">Вход в аккаунт / API поставщика</span>
+        </div>
+        <button class="modal-close-btn" data-close-modal title="Закрыть (ESC)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body" id="modalSupplierAuthBody">
+        <!-- Populated dynamically via features.js -->
+      </div>
+      <div class="modal-footer">
+        <button class="storm-btn storm-btn-secondary" data-close-modal>Закрыть</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notifications Container -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Logic + External Network Adapter + Workspace Features -->
-  <script src="net_adapter.js?v=25"></script>
-  <script src="app.js?v=25"></script>
-  <script src="features.js?v=25"></script>
+  <script src="net_adapter.js?v=26"></script>
+  <script src="app.js?v=26"></script>
+  <script src="features.js?v=26"></script>
 </body>
 </html>

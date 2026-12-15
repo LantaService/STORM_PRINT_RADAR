@@ -170,6 +170,22 @@ CREATE TABLE IF NOT EXISTS user_presets (
     filters_json TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS supplier_credentials (
+    supplier_id TEXT PRIMARY KEY,
+    auth_type TEXT NOT NULL DEFAULT 'login_password',
+    login_enc TEXT NOT NULL DEFAULT '',
+    password_enc TEXT NOT NULL DEFAULT '',
+    api_key_enc TEXT NOT NULL DEFAULT '',
+    client_id_enc TEXT NOT NULL DEFAULT '',
+    feed_url TEXT NOT NULL DEFAULT '',
+    extra_json TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'connected',
+    last_sync_at TEXT NOT NULL DEFAULT '',
+    last_items_count INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
 """
 
 
@@ -579,3 +595,171 @@ class RadarStorage:
         except Exception as e:
             print(f"[STORM PRINT RADAR] Legacy cache migration warning: {e}")
             return 0
+
+    def cleanup_archived_sources(self, active_ids: set) -> int:
+        """Remove dead/archived supplier entries from source_status so registry stays clean."""
+        if not active_ids:
+            return 0
+        with self._write_lock:
+            conn = self._connect()
+            try:
+                rows = [r[0] for r in conn.execute("SELECT supplier_id FROM source_status").fetchall()]
+                dead = [sid for sid in rows if sid not in active_ids]
+                if dead:
+                    conn.executemany("DELETE FROM source_status WHERE supplier_id = ?", [(d,) for d in dead])
+                    conn.commit()
+                return len(dead)
+            finally:
+                conn.close()
+
+    # ------------------------------------------------------------------
+    # Encrypted Supplier B2B Account / API Credentials (local DB only)
+    # ------------------------------------------------------------------
+
+    def save_supplier_credentials(
+        self,
+        supplier_id: str,
+        auth_type: str = "login_password",
+        login: str = "",
+        password: str = "",
+        api_key: str = "",
+        client_id: str = "",
+        feed_url: str = "",
+        extra: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        from core.vault import encrypt_secret
+
+        sid = str(supplier_id or "").strip()
+        if not sid:
+            return
+        now = utc_now_iso()
+        with self._write_lock:
+            conn = self._connect()
+            try:
+                cur = conn.execute(
+                    "SELECT login_enc, password_enc, api_key_enc, client_id_enc, feed_url FROM supplier_credentials WHERE supplier_id = ?",
+                    (sid,),
+                ).fetchone()
+                login_enc = encrypt_secret(login) if login else (cur["login_enc"] if cur else "")
+                password_enc = encrypt_secret(password) if password else (cur["password_enc"] if cur else "")
+                api_key_enc = encrypt_secret(api_key) if api_key else (cur["api_key_enc"] if cur else "")
+                client_id_enc = encrypt_secret(client_id) if client_id else (cur["client_id_enc"] if cur else "")
+                clean_feed = (feed_url or "").strip() if feed_url is not None else (cur["feed_url"] if cur else "")
+
+                conn.execute(
+                    """
+                    INSERT INTO supplier_credentials (
+                        supplier_id, auth_type, login_enc, password_enc, api_key_enc, client_id_enc,
+                        feed_url, extra_json, status, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'connected', ?)
+                    ON CONFLICT(supplier_id) DO UPDATE SET
+                        auth_type = excluded.auth_type,
+                        login_enc = excluded.login_enc,
+                        password_enc = excluded.password_enc,
+                        api_key_enc = excluded.api_key_enc,
+                        client_id_enc = excluded.client_id_enc,
+                        feed_url = excluded.feed_url,
+                        extra_json = excluded.extra_json,
+                        updated_at = excluded.updated_at
+                    """,
+                    (
+                        sid, auth_type or "login_password", login_enc, password_enc,
+                        api_key_enc, client_id_enc, clean_feed,
+                        json.dumps(extra or {}, ensure_ascii=False), now,
+                    ),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+    def get_supplier_credentials(self, supplier_id: str) -> Optional[Dict[str, Any]]:
+        """Return decrypted B2B credentials for server-side scraping ONLY (never return to API clients)."""
+        from core.vault import decrypt_secret
+
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT * FROM supplier_credentials WHERE supplier_id = ?",
+                (str(supplier_id or "").strip(),),
+            ).fetchone()
+            if not row:
+                return None
+            return {
+                "supplier_id": row["supplier_id"],
+                "auth_type": row["auth_type"],
+                "login": decrypt_secret(row["login_enc"]),
+                "password": decrypt_secret(row["password_enc"]),
+                "api_key": decrypt_secret(row["api_key_enc"]),
+                "client_id": decrypt_secret(row["client_id_enc"]),
+                "feed_url": row["feed_url"],
+                "extra": json.loads(row["extra_json"] or "{}"),
+                "status": row["status"],
+                "last_sync_at": row["last_sync_at"],
+                "last_items_count": int(row["last_items_count"] or 0),
+                "last_error": row["last_error"],
+            }
+        finally:
+            conn.close()
+
+    def list_supplier_credentials_masked(self) -> Dict[str, Dict[str, Any]]:
+        """Return safe non-secret account metadata for UI display."""
+        from core.vault import decrypt_secret, mask_hint
+
+        conn = self._connect()
+        try:
+            rows = conn.execute("SELECT * FROM supplier_credentials").fetchall()
+            out: Dict[str, Dict[str, Any]] = {}
+            for r in rows:
+                dec_login = decrypt_secret(r["login_enc"])
+                dec_cid = decrypt_secret(r["client_id_enc"])
+                out[r["supplier_id"]] = {
+                    "supplier_id": r["supplier_id"],
+                    "auth_type": r["auth_type"],
+                    "login_hint": mask_hint(dec_login),
+                    "client_id_hint": mask_hint(dec_cid),
+                    "has_login": bool(r["login_enc"]),
+                    "has_password": bool(r["password_enc"]),
+                    "has_api_key": bool(r["api_key_enc"]),
+                    "has_client_id": bool(r["client_id_enc"]),
+                    "feed_url": r["feed_url"],
+                    "status": r["status"],
+                    "last_sync_at": r["last_sync_at"],
+                    "last_items_count": int(r["last_items_count"] or 0),
+                    "last_error": r["last_error"],
+                    "updated_at": r["updated_at"],
+                }
+            return out
+        finally:
+            conn.close()
+
+    def update_supplier_credentials_result(
+        self, supplier_id: str, status: str, items_count: int, error_msg: str = ""
+    ) -> None:
+        now = utc_now_iso()
+        with self._write_lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    """
+                    UPDATE supplier_credentials
+                    SET status = ?, last_sync_at = ?, last_items_count = ?, last_error = ?, updated_at = ?
+                    WHERE supplier_id = ?
+                    """,
+                    (status, now, int(items_count or 0), str(error_msg or "")[:300], now, supplier_id),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+    def delete_supplier_credentials(self, supplier_id: str) -> bool:
+        with self._write_lock:
+            conn = self._connect()
+            try:
+                cur = conn.execute(
+                    "DELETE FROM supplier_credentials WHERE supplier_id = ?",
+                    (str(supplier_id or "").strip(),),
+                )
+                conn.commit()
+                return cur.rowcount > 0
+            finally:
+                conn.close()

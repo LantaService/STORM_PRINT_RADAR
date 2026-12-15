@@ -128,8 +128,9 @@ def _build_item(
     cat, cat_lbl, sub = normalize_category_and_sub(raw_cat, raw_sub, title, origin_type)
     uid = hashlib.md5(f"{sid}|{product_url}|{title[:80]}".encode("utf-8", errors="ignore")).hexdigest()[:12]
     item_id = f"live-{sid}-{uid}"
-    # If site card lacked an individual detail link and fell back to category URL, anchor by SKU/uid so dedup keeps each distinct item
-    if product_url.rstrip("/").endswith(("/catalog", "/hp", "/lenovo", "/sale", "/kartridzhi")) and "#" not in product_url:
+    # If card URL equals a category listing path (no detail slug), anchor by uid so dedup preserves every distinct item
+    p_path = urllib.parse.urlsplit(product_url).path.rstrip("/")
+    if "#" not in product_url and (not p_path or p_path.count("/") <= 1 or p_path.endswith(("/catalog", "/hp", "/lenovo", "/sale", "/kartridzhi", "/printery", "/plottery", "/skanery", "/filtry-dlya-tonera"))):
         product_url = f"{product_url}#item-{uid}"
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -260,7 +261,7 @@ def _extract_microdata(html: str, base_url: str, supplier: Dict[str, Any], raw_c
         return items
     seen = set()
     for chunk in parts[1:90]:
-        seg = chunk[:5500]
+        seg = chunk[:15000]
         m_price = re.search(
             r'itemprop=["\']price["\'][^>]*content=["\']([^"\']+)["\']|'
             r'content=["\']([^"\']+)["\'][^>]*itemprop=["\']price["\']|'
@@ -272,16 +273,30 @@ def _extract_microdata(html: str, base_url: str, supplier: Dict[str, Any], raw_c
         price = _parse_price(m_price.group(1) or m_price.group(2) or m_price.group(3))
         if price <= 0:
             continue
+        seg_no_brand = re.sub(r'<div[^>]+itemprop=["\'](?:brand|review)["\'][^>]*>.*?</div>\s*(?:</div>)?', '', seg, flags=re.I | re.S)
         m_name = re.search(
             r'itemprop=["\']name["\'][^>]*content=["\']([^"\']+)["\']|'
             r'itemprop=["\']name["\'][^>]*>(.*?)</(?:a|span|div|h\d|p)>',
-            seg, re.I | re.S,
+            seg_no_brand, re.I | re.S,
         )
         name = _clean_text(m_name.group(1) or m_name.group(2)) if m_name else ""
+        if supplier.get("id") == "imprints" or len(name) < 6:
+            m_img_alt = re.search(r'<img[^>]+alt=["\']([^"\']{8,200})["\']', seg, re.I)
+            if m_img_alt:
+                name = _clean_text(m_img_alt.group(1))
+        if len(name) < 6:
+            m_desc = re.search(r'itemprop=["\']description["\'][^>]*content=["\']([^"\']{8,200})["\']', seg, re.I)
+            if m_desc:
+                name = _clean_text(m_desc.group(1)).split(".")[0][:160]
         if len(name) < 6:
             m_a = re.search(r'<a[^>]+href=["\']([^"\']+)["\'][^>]*>([^<]{6,180})</a>', seg, re.I)
             if m_a:
                 name = _clean_text(m_a.group(2))
+        if len(name) < 6:
+            m_mod = re.search(r'itemprop=["\']model["\'][^>]*content=["\']([^"\']{3,100})["\']', seg, re.I)
+            m_br = re.search(r'itemtype=["\']https?://schema\.org/Brand["\'][^>]*>.*?itemprop=["\']name["\'][^>]*content=["\']([^"\']+)["\']', seg, re.I | re.S)
+            if m_mod:
+                name = f"Картридж {m_br.group(1) if m_br else ''} {m_mod.group(1)}".strip()
         m_url = re.search(
             r'itemprop=["\']url["\'][^>]*href=["\']([^"\']+)["\']|'
             r'href=["\']([^"\']+)["\'][^>]*itemprop=["\']url["\']|'
@@ -337,6 +352,27 @@ def _extract_data_attr_cards(html: str, base_url: str, supplier: Dict[str, Any],
     if items:
         return items
 
+    # Pattern A2: data-price + data-product-name + data-product-image (Online-Kassa, WooCommerce)
+    for m in re.finditer(r'<[^>]+data-price=["\']([^"\']+)["\'][^>]*data-product-name=["\']([^"\']{5,220})["\'][^>]*>', html, re.I):
+        tag = m.group(0)
+        price = _parse_price(m.group(1))
+        name = _clean_text(m.group(2))
+        if price <= 0 or len(name) < 6:
+            continue
+        m_img = re.search(r'data-product-image=["\']([^"\']+)["\']', tag, re.I)
+        around = html[max(0, m.start() - 1800):min(len(html), m.end() + 800)]
+        m_h = re.search(r'<a[^>]+href=["\'](https?://[^"\']+/kupit/[^"\']+|/[^"\']{6,200})["\']', around, re.I)
+        href = _abs_url(base_url, m_h.group(1)) if m_h else base_url
+        img = _abs_url(base_url, m_img.group(1)) if m_img else ""
+        key = (name.lower()[:70], price)
+        if key not in seen:
+            seen.add(key)
+            built = _build_item(supplier, name, price, href, img, "", "", raw_cat, raw_sub)
+            if built:
+                items.append(built)
+    if items:
+        return items
+
     # Pattern B: container with data-price="..." (ServerMall, BigGeek)
     for m in re.finditer(r'<(?:div|article|li|img)[^>]+data-price=["\']([\d\s\u00a0.,]{2,14})["\'][^>]*>', html, re.I):
         price = _parse_price(m.group(1))
@@ -375,6 +411,32 @@ def _extract_data_attr_cards(html: str, base_url: str, supplier: Dict[str, Any],
             built = _build_item(supplier, name, price, href, img, "", "", raw_cat, raw_sub)
             if built:
                 items.append(built)
+    return items
+
+
+def _extract_ecommerce_json(html: str, base_url: str, supplier: Dict[str, Any], raw_cat: str = "", raw_sub: str = "") -> List[Dict[str, Any]]:
+    """Extracts GA4 / dataLayer ecommerce JSON items ({item_name, price, item_id, item_brand})."""
+    items: List[Dict[str, Any]] = []
+    seen = set()
+    for m in re.finditer(r'\{[^{}]{10,500}"item_name"\s*:\s*"([^"]{6,220})"[^{}]{0,400}"price"\s*:\s*["\']?(\d+(?:\.\d+)?)["\']?[^{}]{0,220}\}', html, re.I):
+        blob = m.group(0)
+        name = _clean_text(m.group(1).encode("utf-8").decode("unicode_escape") if "\\u" in m.group(1) else m.group(1))
+        price = _parse_price(m.group(2))
+        if price <= 0 or len(name) < 6:
+            continue
+        m_id = re.search(r'"item_id"\s*:\s*"([^"]{1,32})"', blob)
+        m_br = re.search(r'"item_brand"\s*:\s*"([^"]{2,40})"', blob)
+        sku = m_id.group(1) if m_id else ""
+        brand = m_br.group(1) if m_br else ""
+        href = f"{base_url}#item-{sku}" if sku else base_url
+        key = (name.lower()[:70], price)
+        if key not in seen:
+            seen.add(key)
+            built = _build_item(supplier, name, price, href, "", sku, brand, raw_cat, raw_sub)
+            if built:
+                items.append(built)
+            if len(items) >= 60:
+                break
     return items
 
 
@@ -601,6 +663,192 @@ def _extract_site_specific(sid: str, html: str, base_url: str, supplier: Dict[st
                     items.append(built)
         return items
 
+    if sid == "nix":
+        # Nix price table: <a class='t' href='/autocatalog/..._779155.html'>TITLE</a> ... <td class='... cell-half-price'><span>3&nbsp;209&nbsp;457</span>
+        for m in re.finditer(r"<a[^>]+class=['\"]t['\"][^>]+href=['\"](/autocatalog/[^'\"]+)['\"][^>]*>(.*?)</a>", html, re.I | re.S):
+            href = _abs_url(base_url, m.group(1))
+            name = _clean_text(m.group(2))
+            next_tr = html.find("<tr", m.end())
+            row_end = next_tr if (0 < next_tr - m.end() < 6000) else min(len(html), m.end() + 5000)
+            seg = html_lib.unescape(html[m.end():row_end])
+            mp = re.search(r"cell-half-price['\"][^>]*>\s*<span[^>]*>\s*([\d\s\u00a0]{3,12})\s*</span>", seg, re.I)
+            if not mp:
+                continue
+            price = _parse_price(mp.group(1))
+            m_sku = re.search(r'_(\d{4,8})\.html', href)
+            sku = m_sku.group(1) if m_sku else ""
+            if price > 0 and len(name) >= 8 and (name, price) not in seen:
+                seen.add((name, price))
+                built = _build_item(supplier, name, price, href, "", sku, "", raw_cat, raw_sub)
+                if built:
+                    items.append(built)
+                if len(items) >= 60:
+                    break
+        return items
+
+    if sid == "compday":
+        # <div class="item active" id="catItem186513"><a href="..." class="name">TITLE</a><a class="img"><img src="..."></a> ... price
+        price_map = {}
+        for pm in re.finditer(r'"(\d{4,8})"\s*:\s*\{[^{}]{0,120}"price"\s*:\s*(\d+)', html):
+            price_map[pm.group(1)] = float(pm.group(2))
+        chunks = re.split(r'<div[^>]+id=["\']catItem(\d+)["\'][^>]*>', html, flags=re.I)
+        for idx in range(1, min(len(chunks) - 1, 140), 2):
+            cid = chunks[idx]
+            seg = html_lib.unescape(chunks[idx + 1][:3000])
+            ma = re.search(r'<a[^>]+href=["\']([^"\']+)["\'][^>]*class=["\']name["\'][^>]*>(.*?)</a>', seg, re.I | re.S)
+            if not ma:
+                continue
+            href = _abs_url(base_url, ma.group(1))
+            name = _clean_text(ma.group(2))
+            price = price_map.get(cid, 0.0)
+            if price <= 0:
+                mp = re.search(r'class=["\'][^"\']*price[^"\']*["\'][^>]*>\s*([\d\s\u00a0]{2,10})', seg, re.I)
+                if mp:
+                    price = _parse_price(mp.group(1))
+            mimg = re.search(r'<img[^>]+src=["\']([^"\']+\.(?:jpg|jpeg|png|webp)[^"\']*)["\']', seg, re.I)
+            img = _abs_url(base_url, mimg.group(1)) if mimg else ""
+            if price > 0 and len(name) >= 6 and (name, price) not in seen:
+                seen.add((name, price))
+                built = _build_item(supplier, name, price, href, img, cid, "", raw_cat, raw_sub)
+                if built:
+                    items.append(built)
+        return items
+
+    if sid == "oldi":
+        # OLDI ddl_product cards: data-product-id="02157541" ... <div class="product__p-title"><a href="...">TITLE</a></div> ... <strong>63 720 р.</strong>
+        chunks = re.split(r'ddl_product["\']\s+data-product-id=["\'](\d+)["\']', html, flags=re.I)
+        for idx in range(1, min(len(chunks) - 1, 140), 2):
+            pid = chunks[idx]
+            seg = html_lib.unescape(chunks[idx + 1][:3500])
+            ma = re.search(r'class=["\']product__p-title["\'][^>]*>\s*<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', seg, re.I | re.S)
+            if not ma:
+                continue
+            href = _abs_url(base_url, ma.group(1))
+            name = _clean_text(ma.group(2))
+            mp = re.search(r'product__p-prices["\'][^>]*>.*?<strong>\s*([\d\s\u00a0]+)\s*(?:р\.|₽|руб)|([\d\s\u00a0]{2,10})\s*(?:р\.|₽|руб)', seg, re.I | re.S)
+            if not mp:
+                continue
+            price = _parse_price(mp.group(1) or mp.group(2))
+            mimg = re.search(r'<img[^>]+(?:data-src|src)=["\']([^"\']+\.(?:jpg|jpeg|png|webp)[^"\']*)["\']', seg, re.I)
+            img = _abs_url(base_url, mimg.group(1)) if mimg else ""
+            if price > 0 and len(name) >= 6 and (name, price) not in seen:
+                seen.add((name, price))
+                built = _build_item(supplier, name, price, href, img, pid, "", raw_cat, raw_sub)
+                if built:
+                    items.append(built)
+        return items
+
+    if sid == "poliram":
+        # Poliram Nuxt ds-product-card
+        chunks = re.split(r'class=["\'][^"\']*ds-product-card__image-wrapper[^"\']*["\']', html, flags=re.I)
+        for ch in chunks[1:70]:
+            seg = html_lib.unescape(ch[:3500])
+            mimg = re.search(r'<img[^>]+src=["\']([^"\']+)["\'][^>]*alt=["\']([^"\']{4,180})["\']', seg, re.I)
+            mp = re.search(r'ds-price__value[^>]*>\s*([\d\s\u00a0.,]+)', seg, re.I)
+            if not mimg or not mp:
+                continue
+            img = _abs_url(base_url, mimg.group(1))
+            name = _clean_text(mimg.group(2))
+            price = _parse_price(mp.group(1))
+            mh = re.search(r'href=["\'](/catalog/[^"\']+)["\']', seg, re.I)
+            href = _abs_url(base_url, mh.group(1)) if mh else base_url
+            if price > 0 and len(name) >= 5 and (name, price) not in seen:
+                seen.add((name, price))
+                built = _build_item(supplier, name, price, href, img, "", "", raw_cat, raw_sub)
+                if built:
+                    items.append(built)
+        return items
+
+    if sid == "rapid":
+        # Rapid1 Aspro Bitrix catalog-block-view__item
+        chunks = re.split(r'catalog-block-view__item\b', html, flags=re.I)
+        for ch in chunks[1:70]:
+            seg = html_lib.unescape(ch[:6000])
+            ma = re.search(r'item-title["\'][^>]*>\s*<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', seg, re.I | re.S)
+            mp = re.search(r'price_value[^>]*>\s*([\d\s\u00a0.,]+)|([\d\s\u00a0]{2,9})\s*(?:₽|руб)', seg, re.I)
+            if not ma or not mp:
+                continue
+            href = _abs_url(base_url, ma.group(1))
+            name = _clean_text(ma.group(2))
+            price = _parse_price(mp.group(1) or mp.group(2))
+            mimg = re.search(r'<img[^>]+(?:data-src|src)=["\']([^"\']+\.(?:jpg|jpeg|png|webp)[^"\']*)["\']', seg, re.I)
+            img = _abs_url(base_url, mimg.group(1)) if mimg else ""
+            if price > 0 and len(name) >= 6 and (name, price) not in seen:
+                seen.add((name, price))
+                built = _build_item(supplier, name, price, href, img, "", "", raw_cat, raw_sub)
+                if built:
+                    items.append(built)
+        return items
+
+    if sid == "bulat":
+        # Bulat-Group OpenCart product-item (only real prices > 0)
+        chunks = re.split(r'data-cl-product=["\'](\d+)["\']', html, flags=re.I)
+        for idx in range(1, min(len(chunks) - 1, 140), 2):
+            pid = chunks[idx]
+            seg = html_lib.unescape(chunks[idx + 1][:4000])
+            mh = re.search(r'href=["\'](https?://bulat-group\.ru/[^"\']+)["\']', seg, re.I)
+            mimg = re.search(r'class=["\']product-item__img["\'][^>]*src=["\']([^"\']+)["\']', seg, re.I)
+            mt = re.search(r'product-item__title[^>]*>(.*?)</(?:a|div|span)>|alt=["\']([^"\']{8,200})["\']', seg, re.I | re.S)
+            mp = re.search(r'([1-9][\d\s\u00a0]{1,7}(?:[.,]\d{2})?)\s*(?:₽|руб)', seg, re.I)
+            if not mh or not mt or not mp:
+                continue
+            name = _clean_text(mt.group(1) or mt.group(2))
+            price = _parse_price(mp.group(1))
+            href = _abs_url(base_url, mh.group(1))
+            img = _abs_url(base_url, mimg.group(1)) if mimg else ""
+            if price > 0 and len(name) >= 6 and (name, price) not in seen:
+                seen.add((name, price))
+                built = _build_item(supplier, name, price, href, img, pid, "Булат", raw_cat, raw_sub)
+                if built:
+                    items.append(built)
+        return items
+
+    if sid == "simaland":
+        # Sima-Land SSR cards: data-testid="catalog-item:cards"
+        chunks = re.split(r'data-testid=["\']catalog-item:cards["\']', html, flags=re.I)
+        for ch in chunks[1:70]:
+            seg = html_lib.unescape(ch[:6000])
+            mh = re.search(r'href=["\'](/\d+/[^"\']+)["\'][^>]*data-testid=["\']item-image-link["\']', seg, re.I)
+            mp = re.search(r'itemProp=["\']price["\'][^>]*content=["\']([\d.]+)["\']', seg, re.I)
+            mt = re.search(r'data-testid=["\']item-name["\'][^>]*>(.*?)</a>|alt=["\']([^"\']{6,200})["\']', seg, re.I | re.S)
+            if not mh or not mp or not mt:
+                continue
+            href = _abs_url(base_url, mh.group(1))
+            name = _clean_text(mt.group(1) or mt.group(2))
+            price = _parse_price(mp.group(1))
+            mimg = re.search(r'<img[^>]+src=["\'](https?://[^"\']+\.(?:jpg|jpeg|png|webp)[^"\']*)["\']', seg, re.I)
+            img = mimg.group(1) if mimg else ""
+            if price > 0 and len(name) >= 6 and (name, price) not in seen:
+                seen.add((name, price))
+                built = _build_item(supplier, name, price, href, img, "", "", raw_cat, raw_sub)
+                if built:
+                    items.append(built)
+        return items
+
+    if sid == "wildberries":
+        # Official/public JSON search fallback (works if IP is not blocked by WB edge)
+        try:
+            d = json.loads(html)
+            prods = (d.get("data") or {}).get("products") or d.get("products") or []
+            for p in prods[:40]:
+                pid = str(p.get("id") or "")
+                name = _clean_text(f"{p.get('brand', '')} {p.get('name', '')}")
+                sizes = p.get("sizes") or []
+                pr_raw = 0
+                if sizes and isinstance(sizes[0], dict) and isinstance(sizes[0].get("price"), dict):
+                    pr_raw = sizes[0]["price"].get("product") or sizes[0]["price"].get("basic") or 0
+                else:
+                    pr_raw = p.get("salePriceU") or p.get("priceU") or 0
+                price = round(float(pr_raw) / 100.0, 2) if pr_raw else 0.0
+                if pid and price > 0 and len(name) >= 6:
+                    href = f"https://www.wildberries.ru/catalog/{pid}/detail.aspx"
+                    built = _build_item(supplier, name, price, href, "", pid, str(p.get("brand") or ""), raw_cat, raw_sub)
+                    if built:
+                        items.append(built)
+        except Exception:
+            pass
+        return items
+
     return items
 
 
@@ -771,6 +1019,100 @@ LIVE_SITE_CONFIGS: Dict[str, Dict[str, Any]] = {
             ("https://www.quartz1.com/price/price.php?group=410", "parts_zip", "Шлейфы, датчики, двигатели и лазеры"),
         ],
     },
+    # --- Phase 1 + Phase 2 Expanded Open Russian Sources ---
+    "foroffice": {
+        "urls": [
+            ("https://www.foroffice.ru/products/mfu.html", "printing_tech", "МФУ лазерные"),
+            ("https://www.foroffice.ru/products/printer.html", "printing_tech", "Принтеры лазерные"),
+            ("https://www.foroffice.ru/products/plotter.html", "printing_tech", "Широкоформатные плоттеры"),
+        ],
+    },
+    "printer_plotter": {
+        "timeout": (6.0, 14.0),
+        "urls": [
+            ("https://printer-plotter.ru/printery/", "printing_tech", "Принтеры лазерные"),
+            ("https://printer-plotter.ru/plottery/", "printing_tech", "Широкоформатные плоттеры"),
+            ("https://printer-plotter.ru/skanery/", "printing_tech", "Сканеры документные"),
+        ],
+    },
+    "profiline": {
+        "urls": [
+            ("https://profiline.ru/catalog/zip/", "parts_zip", ""),
+            ("https://profiline.ru/catalog/toner/", "consumables", "Тонеры и девелоперы"),
+            ("https://profiline.ru/catalog/chernila/", "consumables", "Чернила и СНПЧ"),
+        ],
+    },
+    "allart": {
+        "timeout": (6.0, 14.0),
+        "urls": [
+            ("https://allart-service.ru/catalog/printers/", "printing_tech", "Широкоформатные плоттеры"),
+            ("https://allart-service.ru/catalog/inks/", "consumables", "Чернила и СНПЧ"),
+        ],
+    },
+    "imprints": {
+        "urls": [
+            ("https://www.imprints.ru/toner-cartridges/brother/", "consumables", "Картриджи совместимые"),
+            ("https://www.imprints.ru/toner-cartridges/hp/", "consumables", "Картриджи совместимые"),
+            ("https://www.imprints.ru/toner-cartridges/kyocera/", "consumables", "Картриджи совместимые"),
+        ],
+    },
+    "inksystem": {
+        "urls": [
+            ("https://www.inksystem.biz/laser-mfu", "printing_tech", "МФУ лазерные"),
+            ("https://www.inksystem.biz/all-in-one-ciss", "printing_tech", "Струйные принтеры и МФУ"),
+        ],
+    },
+    "online_kassa": {
+        "timeout": (6.0, 13.0),
+        "urls": [
+            ("https://online-kassa.ru/kupit/cat/printery-etiketok/", "printing_tech", "Принтеры этикеток и чеков"),
+            ("https://online-kassa.ru/kupit/cat/skanery-shtrih-kodov/", "printing_tech", "Сканеры документные"),
+        ],
+    },
+    "nix": {
+        "timeout": (6.0, 14.0),
+        "urls": [
+            ("https://www.nix.ru/price/price_list.html?section=printers_mfu_all", "printing_tech", ""),
+            ("https://www.nix.ru/price/price_list.html?section=cartridges_all", "consumables", ""),
+        ],
+    },
+    "compday": {
+        "urls": [
+            ("https://www.compday.ru/komplektuyuszie/protsessory/", "pc_components", "Процессоры (CPU)"),
+            ("https://www.compday.ru/komplektuyuszie/materinskie-platy/", "pc_components", "Материнские платы"),
+            ("https://www.compday.ru/komplektuyuszie/operativnaya-pamyat/", "pc_components", "Оперативная память (RAM)"),
+        ],
+    },
+    "oldi": {
+        "urls": [
+            ("https://www.oldi.ru/catalog/kompyutery-i-po/", "computers_laptops", ""),
+            ("https://www.oldi.ru/catalog/kompyuternaya-periferiya/", "pc_components", ""),
+            ("https://www.oldi.ru/catalog/noutbuki-monobloki/", "computers_laptops", "Ноутбуки и ультрабуки"),
+        ],
+    },
+    "poliram": {
+        "urls": [
+            ("https://poliram.ru/catalog/filtry-dlya-tonera", "parts_zip", ""),
+            ("https://poliram.ru/", "consumables", ""),
+        ],
+    },
+    "bulat": {
+        "timeout": (6.0, 14.0),
+        "urls": [
+            ("https://bulat-group.ru/toner", "consumables", "Тонеры и девелоперы"),
+            ("https://bulat-group.ru/chip", "parts_zip", "Чипы и микросхемы"),
+        ],
+    },
+    "simaland": {
+        "urls": [
+            ("https://www.sima-land.ru/bumaga-i-bumazhnaya-produkciya/", "consumables", "Бумага и носители"),
+        ],
+    },
+    "wildberries": {
+        "urls": [
+            ("https://search.wb.ru/exactmatch/ru/common/v9/search?ab_testing=false&appType=1&curr=rub&dest=-1257786&query=%D0%BA%D0%B0%D1%80%D1%82%D1%80%D0%B8%D0%B4%D0%B6%20hp&resultset=catalog&sort=popular&spp=30", "consumables", "Картриджи совместимые"),
+        ],
+    },
 }
 
 
@@ -791,9 +1133,10 @@ def sync_configured_site(supplier: Dict[str, Any]) -> Tuple[List[Dict[str, Any]]
     last_err = ""
     urls = cfg.get("urls") or []
     split_re = cfg.get("split_re") or ""
+    site_timeout = cfg.get("timeout") or (4.0, 8.0)
 
     for url, d_cat, d_sub in urls:
-        r, txt, code, ms, err = fetch_url(url, timeout=(4.0, 8.0), retries=1)
+        r, txt, code, ms, err = fetch_url(url, timeout=site_timeout, retries=1)
         total_ms += ms
         if code == 200:
             best_code = 200
@@ -812,6 +1155,9 @@ def sync_configured_site(supplier: Dict[str, Any]) -> Tuple[List[Dict[str, Any]]
         # Strategy 1: JSON-LD (skips AggregateOffer)
         if len(batch) < 4:
             batch.extend(_extract_json_ld(txt, base_u, supplier, d_cat, d_sub))
+        # Strategy 1b: GA4 / dataLayer ecommerce JSON
+        if len(batch) < 4:
+            batch.extend(_extract_ecommerce_json(txt, base_u, supplier, d_cat, d_sub))
         # Strategy 2: Schema.org Microdata
         if len(batch) < 4:
             batch.extend(_extract_microdata(txt, base_u, supplier, d_cat, d_sub))

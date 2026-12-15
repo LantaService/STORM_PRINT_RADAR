@@ -1641,8 +1641,8 @@
             <button class="storm-btn storm-btn-primary storm-btn-sm" onclick="window.stormApp.selectSupplierFromModal('${escapeHtml(s.id)}')" title="Открыть каталог или досье поставщика">
               <span>${isDirect ? `Товары (${formatRuNumber(directNum)})` : "Досье"}</span>
             </button>
-            <button class="storm-btn storm-btn-secondary storm-btn-sm" onclick="window.stormApp.openFeedsModalForSupplier('${escapeHtml(s.id)}')" title="Подключить прайс-лист YML/CSV или API-ключ">
-              <span>API</span>
+            <button class="storm-btn ${s.account_connected ? 'storm-btn-primary' : 'storm-btn-secondary'} storm-btn-sm" onclick="window.stormFeatures && window.stormFeatures.openSupplierAccountModal('${escapeHtml(s.id)}')" title="${s.account_connected ? 'B2B-аккаунт подключен - настроить или обновить' : 'Войти в B2B-аккаунт поставщика, указать API-ключ или защищенный URL прайса'}">
+              <span>${s.account_connected ? "Аккаунт OK" : "Войти / API"}</span>
             </button>
             ${siteHref ? `<a href="${escapeHtml(siteHref)}" target="_blank" rel="noopener noreferrer" class="storm-btn storm-btn-outline storm-btn-sm" style="color: var(--storm-text-primary); gap: 4px;">${getSvg("external", 12)}<span>Сайт</span></a>` : ''}
           </div>

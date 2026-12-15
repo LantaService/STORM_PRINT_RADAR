@@ -54,6 +54,55 @@ SUPPLIER_PATCHES: Dict[str, Dict[str, Any]] = {
     "simaland": {
         "integration_mode": "live_http",
     },
+    "foroffice": {
+        "integration_mode": "live_http",
+    },
+    "printer_plotter": {
+        "integration_mode": "live_http",
+    },
+    "profiline": {
+        "integration_mode": "live_http",
+    },
+    "allart": {
+        "integration_mode": "live_http",
+    },
+    "imprints": {
+        "integration_mode": "live_http",
+    },
+    "online_kassa": {
+        "integration_mode": "live_http",
+    },
+    "nix": {
+        "integration_mode": "live_http",
+    },
+    "oldi": {
+        "integration_mode": "live_http",
+    },
+    "compday": {
+        "integration_mode": "live_http",
+    },
+    "poliram": {
+        "integration_mode": "live_http",
+    },
+    "rapid": {
+        "integration_mode": "live_http",
+    },
+    "bulat": {
+        "integration_mode": "live_http",
+    },
+    "zip_m": {
+        "integration_mode": "live_http",
+    },
+    # Dead / unreachable domains cleaned from active registry
+    "computermarket": {
+        "archived": True,
+    },
+    "kcentr": {
+        "archived": True,
+    },
+    "ziporg": {
+        "archived": True,
+    },
     "nix": {
         "integration_mode": "live_http",
     },

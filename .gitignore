@@ -11,6 +11,7 @@ __pycache__/
 data/radar.db
 data/radar.db-wal
 data/radar.db-shm
+data/.vault.key
 data/catalog_cache.json
 data/b2b_feeds.json
 data/custom_settlements.json

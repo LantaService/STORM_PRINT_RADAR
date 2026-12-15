@@ -1036,6 +1036,208 @@
     if (fill) fill.style.width = `${pct}%`;
   }
 
+  // =========================================================================
+  // 8. SUPPLIER B2B ACCOUNT / API LOGIN MODAL (LOCAL ENCRYPTED STORAGE)
+  // =========================================================================
+  let cachedAccounts = {};
+
+  async function openSupplierAccountModal(supplierId) {
+    const modal = document.getElementById("modalSupplierAuth");
+    const body = document.getElementById("modalSupplierAuthBody");
+    const titleEl = document.getElementById("modalSupplierAuthTitle");
+    if (!modal || !body) return;
+
+    const st = app().state || {};
+    const sup = (st.sources || []).find(s => s.id === supplierId);
+    if (!sup) {
+      toast("Поставщик не найден", "warning");
+      return;
+    }
+
+    const isStatic = Boolean(window.stormNet && window.stormNet.isStaticMode && window.stormNet.isStaticMode());
+    let acc = sup.account_info || cachedAccounts[supplierId] || null;
+    if (!isStatic) {
+      try {
+        const r = await fetch(`${API_BASE}/api/supplier-accounts`);
+        const d = await r.json();
+        if (d.ok && d.accounts) {
+          cachedAccounts = d.accounts;
+          acc = d.accounts[supplierId] || null;
+        }
+      } catch (_) {}
+    }
+
+    const prof = sup.auth_profile || {
+      auth_type: "login_password",
+      title: `Аккаунт / API ${sup.name}`,
+      portal_url: sup.website || "",
+      fields: ["login", "password", "api_key", "feed_url"],
+      hint: "Укажите логин и пароль от B2B-кабинета, API-ключ или защищенную ссылку на прайс-лист (YML/XML/CSV/JSON).",
+    };
+    const fields = Array.isArray(prof.fields) ? prof.fields : ["login", "password", "api_key", "feed_url"];
+    const showLogin = fields.includes("login");
+    const showPass = fields.includes("password");
+    const showClientId = fields.includes("client_id");
+    const showApiKey = fields.includes("api_key");
+
+    if (titleEl) titleEl.textContent = `Вход / API: ${sup.name}`;
+
+    body.innerHTML = `
+      <div class="profile-card" style="margin-bottom:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
+          <div>
+            <div style="font-size:14px; font-weight:700; color:var(--storm-text-primary);">${esc(prof.title || sup.name)}</div>
+            <div style="font-size:12px; color:var(--storm-text-secondary); margin-top:2px;">${esc(prof.hint || "")}</div>
+          </div>
+          ${prof.portal_url ? `<a href="${esc(prof.portal_url)}" target="_blank" rel="noopener noreferrer" class="storm-btn storm-btn-outline storm-btn-sm">Открыть ЛК</a>` : ""}
+        </div>
+        <div style="font-size:11.5px; color:var(--lanta-sky-text, var(--storm-accent-text)); background:var(--lanta-sky-tint, var(--storm-accent-soft)); padding:8px 10px; border-radius:10px;">
+          Логины, пароли и API-ключи шифруются локально на вашем сервере (<code>data/radar.db</code> + <code>.vault.key</code>) и никогда не попадают в GitHub и снапшот.
+        </div>
+        ${acc ? `
+          <div style="margin-top:10px; font-size:12px; color:var(--storm-text-primary); display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+            <span class="badge-in-stock" style="padding:3px 9px;">Подключено${acc.last_items_count ? ` (${acc.last_items_count} поз.)` : ""}</span>
+            ${acc.login_hint ? `<span>Логин: <strong>${esc(acc.login_hint)}</strong></span>` : ""}
+            ${acc.has_api_key ? `<span>API-ключ сохранен</span>` : ""}
+            ${acc.last_error ? `<span style="color:var(--storm-danger);">${esc(acc.last_error)}</span>` : ""}
+          </div>
+        ` : ""}
+      </div>
+
+      ${isStatic ? `
+        <div class="profile-card" style="margin-bottom:12px; border-color:var(--storm-warning);">
+          <div style="font-size:13px; font-weight:700; margin-bottom:6px;">Требуется подключенный сервер API</div>
+          <div style="font-size:12.5px; color:var(--storm-text-secondary); margin-bottom:10px;">
+            В целях безопасности страница GitHub Pages не хранит пароли и API-ключи поставщиков в браузере.
+            Подключите свой локальный или VPS-сервер STORM PRINT RADAR в разделе «Сервер API», чтобы авторизовываться у B2B-поставщиков и загружать их прайсы.
+          </div>
+          <button type="button" id="btnSupAuthOpenNet" class="storm-btn storm-btn-primary">Настроить сервер API</button>
+        </div>
+      ` : `
+        <div class="profile-card">
+          ${showLogin ? `
+            <div class="profile-field">
+              <label>Логин B2B / Email</label>
+              <input id="supAuthLogin" type="text" class="storm-input" autocomplete="off" placeholder="${acc && acc.login_hint ? `Сохранен (${esc(acc.login_hint)}) - введите для замены` : 'Логин из личного кабинета поставщика'}">
+            </div>
+          ` : ""}
+          ${showPass ? `
+            <div class="profile-field">
+              <label>Пароль B2B</label>
+              <input id="supAuthPass" type="password" class="storm-input" autocomplete="new-password" placeholder="${acc && acc.has_password ? 'Пароль сохранен - оставьте пустым, чтобы не менять' : 'Пароль от личного кабинета / API'}">
+            </div>
+          ` : ""}
+          ${showClientId ? `
+            <div class="profile-field">
+              <label>Client-Id / Business ID</label>
+              <input id="supAuthClientId" type="text" class="storm-input" autocomplete="off" placeholder="${acc && acc.client_id_hint ? `Сохранен (${esc(acc.client_id_hint)})` : 'Например: 123456'}">
+            </div>
+          ` : ""}
+          ${showApiKey ? `
+            <div class="profile-field">
+              <label>API-ключ / Токен (X-API-Key / Bearer)</label>
+              <input id="supAuthApiKey" type="password" class="storm-input" autocomplete="new-password" placeholder="${acc && acc.has_api_key ? 'API-ключ сохранен - оставьте пустым, чтобы не менять' : 'Вставьте ключ из кабинета поставщика'}">
+            </div>
+          ` : ""}
+          <div class="profile-field">
+            <label>Персональная ссылка на прайс-фид (YML / XML / CSV / JSON, опционально)</label>
+            <input id="supAuthFeedUrl" type="url" class="storm-input" value="${esc((acc && acc.feed_url) || "")}" placeholder="https://b2b.supplier.ru/export/price.xml">
+          </div>
+          <div id="supAuthStatus" style="font-size:12.5px; min-height:20px; margin-bottom:10px;"></div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="btnSupAuthSave" class="storm-btn storm-btn-primary">Войти и загрузить товары</button>
+            <button type="button" id="btnSupAuthFile" class="storm-btn storm-btn-secondary">Загрузить файл прайса</button>
+            ${acc ? `<button type="button" id="btnSupAuthDisconnect" class="storm-btn storm-btn-outline" style="margin-left:auto; color:var(--storm-danger);">Удалить доступ</button>` : ""}
+          </div>
+        </div>
+      `}
+    `;
+
+    if (isStatic) {
+      const btnNet = document.getElementById("btnSupAuthOpenNet");
+      if (btnNet) {
+        btnNet.onclick = () => {
+          if (app().closeModal) app().closeModal("modalSupplierAuth");
+          openProfileModal("network");
+        };
+      }
+    } else {
+      const statusEl = document.getElementById("supAuthStatus");
+      const btnSave = document.getElementById("btnSupAuthSave");
+      const btnFile = document.getElementById("btnSupAuthFile");
+      const btnDisc = document.getElementById("btnSupAuthDisconnect");
+
+      if (btnFile) {
+        btnFile.onclick = () => {
+          if (app().closeModal) app().closeModal("modalSupplierAuth");
+          if (app().openFeedsModalForSupplier) app().openFeedsModalForSupplier(supplierId);
+        };
+      }
+      if (btnSave) {
+        btnSave.onclick = async () => {
+          btnSave.disabled = true;
+          btnSave.textContent = "Подключение и загрузка...";
+          statusEl.style.color = "var(--storm-text-secondary)";
+          statusEl.textContent = "Авторизация и запрос каталога у поставщика...";
+          try {
+            const payload = {
+              supplier_id: supplierId,
+              auth_type: prof.auth_type || "login_password",
+              login: (document.getElementById("supAuthLogin") || {}).value || "",
+              password: (document.getElementById("supAuthPass") || {}).value || "",
+              client_id: (document.getElementById("supAuthClientId") || {}).value || "",
+              api_key: (document.getElementById("supAuthApiKey") || {}).value || "",
+              feed_url: (document.getElementById("supAuthFeedUrl") || {}).value || "",
+            };
+            const r = await fetch(`${API_BASE}/api/supplier-accounts/connect`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+            const d = await r.json();
+            if (d.ok) {
+              statusEl.style.color = d.connected_with_items ? "var(--storm-success)" : "var(--storm-warning)";
+              statusEl.textContent = d.message || "Сохранено";
+              toast(d.message || "Подключение сохранено", d.connected_with_items ? "success" : "info");
+              if (app().fetchCatalog) await app().fetchCatalog({ resetPage: false });
+              if (document.getElementById("modalSources")?.classList.contains("open") && app().openSourcesModal) {
+                app().openSourcesModal();
+              }
+            } else {
+              statusEl.style.color = "var(--storm-danger)";
+              statusEl.textContent = d.message || "Ошибка подключения";
+            }
+          } catch (e) {
+            statusEl.style.color = "var(--storm-danger)";
+            statusEl.textContent = "Сетевая ошибка: " + (e.message || "недоступно");
+          } finally {
+            btnSave.disabled = false;
+            btnSave.textContent = "Войти и загрузить товары";
+          }
+        };
+      }
+      if (btnDisc) {
+        btnDisc.onclick = async () => {
+          await fetch(`${API_BASE}/api/supplier-accounts/disconnect`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ supplier_id: supplierId }),
+          });
+          toast("Учетные данные поставщика удалены", "info");
+          if (app().closeModal) app().closeModal("modalSupplierAuth");
+          if (app().fetchCatalog) await app().fetchCatalog({ resetPage: false });
+        };
+      }
+    }
+
+    if (app().openModal) {
+      app().openModal("modalSupplierAuth");
+    } else {
+      modal.classList.add("open");
+      modal.setAttribute("aria-hidden", "false");
+    }
+  }
+
   window.stormFeatures = {
     ws,
     isFavorite,
@@ -1045,6 +1247,7 @@
     refreshSingleSource,
     probeAllSources,
     openProfileModal,
+    openSupplierAccountModal,
     updateSyncProgressBar,
     loadWorkspaceState,
   };

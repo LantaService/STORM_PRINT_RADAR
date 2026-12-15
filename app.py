@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-STORM PRINT RADAR 2.2.1 - Modular HTTP Application & REST/SSE API Server
+STORM PRINT RADAR 2.3.0 - Modular HTTP Application & REST/SSE API Server
 Local & Public Network Ready | SQLite WAL | 112 RF Sources | Multi-User Profiles | SSRF & Rate-Limit Hardened
 """
 
@@ -394,9 +394,13 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
             })
             return
 
-        # 3. Registered B2B Feeds & Sources Directory
+        # 3. Registered B2B Feeds, Supplier Accounts & Sources Directory
         if path == "/api/feeds":
             self.send_json_response({"ok": True, "feeds": load_registered_feeds()})
+            return
+
+        if path == "/api/supplier-accounts":
+            self.send_json_response(engine.list_supplier_accounts())
             return
 
         if path == "/api/sources":
@@ -608,6 +612,41 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
                 client_id=str(payload.get("client_id") or ""),
             )
             self.send_json_response(res, 200 if res.get("ok") else 400)
+            return
+
+        # 2b. Encrypted Supplier B2B Account / API Login Endpoints
+        if path == "/api/supplier-accounts/connect":
+            if not self._check_rate_limit("auth_login", RATE_LIMIT_AUTH_MAX, RATE_LIMIT_AUTH_WINDOW_SEC):
+                return
+            payload = self._read_json_body()
+            if payload is None:
+                self.send_json_response({"ok": False, "message": "Некорректный JSON"}, 400)
+                return
+            res = engine.connect_supplier_account(
+                supplier_id=str(payload.get("supplier_id") or "").strip(),
+                auth_type=str(payload.get("auth_type") or "").strip(),
+                login=str(payload.get("login") or ""),
+                password=str(payload.get("password") or ""),
+                api_key=str(payload.get("api_key") or ""),
+                client_id=str(payload.get("client_id") or ""),
+                feed_url=str(payload.get("feed_url") or ""),
+            )
+            self.send_json_response(res, 200 if res.get("ok") else 400)
+            return
+
+        if path == "/api/supplier-accounts/disconnect":
+            payload = self._read_json_body() or {}
+            res = engine.disconnect_supplier_account(str(payload.get("supplier_id") or "").strip())
+            self.send_json_response(res)
+            return
+
+        if path == "/api/supplier-accounts/sync":
+            if not self._check_rate_limit("refresh", RATE_LIMIT_EXPENSIVE_MAX, RATE_LIMIT_EXPENSIVE_WINDOW_SEC):
+                return
+            payload = self._read_json_body() or {}
+            sid = str(payload.get("supplier_id") or "").strip()
+            res = engine.refresh_single_source(sid)
+            self.send_json_response(res, 200 if res.get("ok") else 404)
             return
 
         # 3. BOM Exports (XLSX & CSV)
