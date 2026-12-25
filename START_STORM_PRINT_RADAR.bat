@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title STORM PRINT RADAR 2.0.1
+title STORM PRINT RADAR 2.4.0
 cd /d "%~dp0"
 
 set "PYTHONUTF8=1"

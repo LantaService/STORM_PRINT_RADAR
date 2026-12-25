@@ -34,7 +34,7 @@ import requests
 import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-from core.config import APP_VERSION, DATA_DIR, LEGACY_CACHE_PATH, SCRAPER_MAX_WORKERS
+from core.config import APP_VERSION, DATA_DIR, LEGACY_CACHE_PATH, SCRAPER_MAX_WORKERS, SCRAPER_SSL_FALLBACK, VERIFY_SSL
 from core.storage import RadarStorage, utc_now_iso
 from core.taxonomy import normalize_category_and_sub
 from .http_client import SHARED_SESSION, probe_source_health
@@ -58,6 +58,16 @@ from .logistics import (
 )
 
 CACHE_FILE = LEGACY_CACHE_PATH
+
+
+def _resilient_get(url: str, headers: Optional[Dict[str, str]] = None, timeout: Any = (5.0, 10.0)):
+    """GET with TLS verification enabled by default; single fallback for RF shops with MinTsifry CA."""
+    try:
+        return _resilient_get(url, headers=headers, timeout=timeout)
+    except requests.exceptions.SSLError:
+        if VERIFY_SSL and SCRAPER_SSL_FALLBACK:
+            return _resilient_get(url, headers=headers, timeout=timeout, verify=False)
+        raise
 
 BROWSER_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
@@ -136,6 +146,13 @@ class RadarEngine:
         self.cat_model_photo_map: Dict[tuple, str] = {}
         self.items: List[Dict[str, Any]] = self._load_initial_items()
         self.items_by_id: Dict[str, Dict[str, Any]] = {it["id"]: it for it in self.items}
+        self._search_meta: Dict[str, tuple] = {}
+        self._by_cat: Dict[str, List[Dict[str, Any]]] = {}
+        self._by_sup: Dict[str, List[Dict[str, Any]]] = {}
+        self._oem_index: Dict[str, List[Dict[str, Any]]] = {}
+        self._facets_cache: Dict[str, Any] = {}
+        self._sup_routes_cache: Dict[tuple, Dict[str, Any]] = {}
+        self._rebuild_runtime_indexes(self.items)
         self._recalculate_source_counts()
         # Build cross-store photo index & scan watch folder asynchronously so HTTP server binds in <1s!
         threading.Thread(target=self._post_boot_init, daemon=True, name="RadarPostBoot").start()
@@ -276,16 +293,15 @@ class RadarEngine:
             deduped.append(item)
         return deduped
 
-    def _build_real_photo_index(self, backfill_items: bool = False):
-        """Fast, GIL-friendly index of verified real product photos by OEM and model code."""
+    def _compute_real_photo_index(self, snapshot: List[Dict[str, Any]], yield_gil: bool = True):
+        """Compute verified real product photo maps off-lock."""
         oem_map: Dict[str, str] = {}
         model_map: Dict[tuple, str] = {}
         cat_model_map: Dict[tuple, str] = {}
 
-        snapshot = list(self.items)
         for idx, it in enumerate(snapshot):
-            if idx and (idx % 1000 == 0):
-                time.sleep(0.002)
+            if yield_gil and idx and (idx % 2000 == 0):
+                time.sleep(0.001)
             if not self._has_verified_real_img(it):
                 continue
             ext = it["external_image_url"]
@@ -298,7 +314,6 @@ class RadarEngine:
                     oem_map.setdefault(nc, ext)
                     if cat:
                         cat_model_map.setdefault((cat, nc), ext)
-            # Only parse title tokens if item has no clean OEM or limited sample
             if not raw_oem or _is_synthetic_sku(raw_oem):
                 for tok in _extract_part_tokens(it.get("title", "")[:100]):
                     if cat and brand_l:
@@ -306,9 +321,102 @@ class RadarEngine:
                     if cat and len(tok) >= 6:
                         cat_model_map.setdefault((cat, tok), ext)
 
-        self.oem_photo_map = oem_map
-        self.model_photo_map = model_map
-        self.cat_model_photo_map = cat_model_map
+        return oem_map, model_map, cat_model_map
+
+    def _build_real_photo_index(self, backfill_items: bool = False):
+        """Fast off-lock rebuild of real photo index, swapped atomically under self.lock."""
+        snapshot = list(self.items)
+        oem_map, model_map, cat_model_map = self._compute_real_photo_index(snapshot, yield_gil=True)
+        with self.lock:
+            self.oem_photo_map = oem_map
+            self.model_photo_map = model_map
+            self.cat_model_photo_map = cat_model_map
+
+    def _compute_runtime_indexes(self, snapshot: List[Dict[str, Any]]):
+        """Build search blobs, facet caches, category/supplier buckets, and OEM index off-lock."""
+        search_meta: Dict[str, tuple] = {}
+        by_cat: Dict[str, List[Dict[str, Any]]] = {}
+        by_sup: Dict[str, List[Dict[str, Any]]] = {}
+        oem_index: Dict[str, List[Dict[str, Any]]] = {}
+        cat_counts: Dict[str, int] = {
+            "computers_laptops": 0,
+            "pc_components": 0,
+            "printing_tech": 0,
+            "consumables": 0,
+            "parts_zip": 0,
+        }
+        sub_all: Dict[str, int] = {}
+        sub_by_cat: Dict[str, Dict[str, int]] = {}
+        brands_all: set = set()
+        brands_by_cat: Dict[str, set] = {}
+        sup_counts: Dict[str, int] = {}
+
+        for it in snapshot:
+            iid = it["id"]
+            cat = it.get("category") or ""
+            sub = it.get("subcategory") or ""
+            brand = it.get("brand") or ""
+            brand_l = brand.lower()
+            sup = it.get("supplier") or {}
+            sid = sup.get("id") or ""
+            oem_raw = it.get("oem_part") or ""
+            sku_raw = it.get("sku") or ""
+            title_raw = it.get("title") or ""
+            compat = it.get("compatibility") or ()
+            compat_txt = " ".join(compat) if isinstance(compat, (list, tuple)) else str(compat)
+            blob = f"{title_raw} {oem_raw} {sku_raw} {brand} {sub} {compat_txt} {sup.get('name', '')}".lower()
+            n_oem = _norm_code(oem_raw)
+            n_sku = _norm_code(sku_raw)
+            search_meta[iid] = (blob, n_oem, n_sku, brand_l, sid)
+
+            if cat:
+                by_cat.setdefault(cat, []).append(it)
+                if cat in cat_counts:
+                    cat_counts[cat] += 1
+            if sid:
+                by_sup.setdefault(sid, []).append(it)
+                sup_counts[sid] = sup_counts.get(sid, 0) + 1
+            if sub:
+                sub_all[sub] = sub_all.get(sub, 0) + 1
+                if cat:
+                    d_sub = sub_by_cat.setdefault(cat, {})
+                    d_sub[sub] = d_sub.get(sub, 0) + 1
+            if brand:
+                brands_all.add(brand)
+                if cat:
+                    brands_by_cat.setdefault(cat, set()).add(brand)
+
+            toks_seen: set = set()
+            if n_oem and len(n_oem) >= 4:
+                toks_seen.add(n_oem)
+            if n_sku and len(n_sku) >= 4:
+                toks_seen.add(n_sku)
+            for tok in _extract_part_tokens(f"{oem_raw} {title_raw[:120]}"):
+                toks_seen.add(tok)
+            for tok in toks_seen:
+                oem_index.setdefault(tok, []).append(it)
+
+        facets = {
+            "total_items": len(snapshot),
+            "categories": cat_counts,
+            "sub_all": sub_all,
+            "sub_by_cat": sub_by_cat,
+            "brands_all": sorted(brands_all),
+            "brands_by_cat": {k: sorted(v) for k, v in brands_by_cat.items()},
+            "sup_counts": sup_counts,
+        }
+        return search_meta, by_cat, by_sup, oem_index, facets
+
+    def _rebuild_runtime_indexes(self, snapshot: Optional[List[Dict[str, Any]]] = None):
+        snap = list(self.items) if snapshot is None else snapshot
+        sm, bc, bs, oi, fc = self._compute_runtime_indexes(snap)
+        with self.lock:
+            self._search_meta = sm
+            self._by_cat = bc
+            self._by_sup = bs
+            self._oem_index = oi
+            self._facets_cache = fc
+            self._sup_routes_cache.clear()
 
     def lookup_real_photo(
         self,
@@ -361,95 +469,8 @@ class RadarEngine:
             pass
         return seed
 
-    def _build_oem_representatives(self):
-        """Build deduplicated OEM benchmark catalog across all 5 categories for external marketplace/B2B OEM bridge."""
-        seen_oems = set()
-        reps = []
-        cat_quotas = {
-            "computers_laptops": 500,
-            "pc_components": 600,
-            "printing_tech": 450,
-            "consumables": 550,
-            "parts_zip": 550,
-        }
-        cat_picked = {k: 0 for k in cat_quotas}
-        sorted_pool = sorted(
-            self.items,
-            key=lambda x: (0 if self._has_verified_real_img(x) else 1, -float(x.get("payment_score", 0)))
-        )
-        for it in sorted_pool:
-            cat = it.get("category", "consumables")
-            if cat_picked.get(cat, 0) >= cat_quotas.get(cat, 400):
-                continue
-            oem = _norm_code(it.get("oem_part", ""))
-            if len(oem) < 3:
-                continue
-            key = f"{cat}:{oem}"
-            if key in seen_oems:
-                continue
-            seen_oems.add(key)
-            cat_picked[cat] = cat_picked.get(cat, 0) + 1
-            reps.append(it)
-        self.oem_representatives = reps
-
-    def _select_reps_for_supplier(self, sup: Dict[str, Any]) -> List[Dict[str, Any]]:
-        """Select profile-matched OEM positions for an external marketplace or specialized B2B portal."""
-        if not hasattr(self, "oem_representatives") or not self.oem_representatives:
-            self._build_oem_representatives()
-        sid = sup.get("id", "")
-        grp = sup.get("group", "")
-        reps = self.oem_representatives
-
-        if sid == "katyusha":
-            matched = [i for i in reps if "катюша" in i.get("title", "").lower() or i.get("brand", "").lower() == "катюша" or i.get("category") == "printing_tech"]
-            return matched[:260]
-        if sid in ("inksystem", "originalam"):
-            matched = [i for i in reps if any(w in (i.get("title", "") + " " + i.get("subcategory", "")).lower() for w in ("струйн", "чернил", "снпч", "epson", "canon", "hp")) and i.get("category") in ("printing_tech", "consumables")]
-            return matched[:310]
-        if sid == "cet":
-            matched = [i for i in reps if i.get("brand", "").upper() == "CET" or i.get("category") == "parts_zip" or "драм" in i.get("subcategory", "").lower() or "тонер" in i.get("subcategory", "").lower()]
-            return matched[:420]
-        if sid in ("partsdirect", "nbdoc"):
-            matched = [i for i in reps if i.get("category") in ("pc_components", "computers_laptops", "parts_zip")]
-            return matched[:950]
-        if sid in ("trinity", "fcenter", "e2e4", "ogo1", "computermarket", "fortdialog", "netlab", "elko", "ocs", "treolan", "marvel", "dihouse"):
-            return reps[:1450]
-        if grp == "zip_service" or sid in ("ramis", "vtt", "zip_m", "ziporg", "chipcart", "teko", "promelec"):
-            matched = [i for i in reps if i.get("category") in ("parts_zip", "consumables", "pc_components")]
-            return matched[:920]
-        if grp == "consumables" or sid in ("bulat", "colortek", "uniton", "profiline"):
-            matched = [i for i in reps if i.get("category") in ("consumables", "parts_zip", "printing_tech")]
-            return matched[:860]
-        if grp == "tech_dealers" or sid in ("printer_plotter", "copygroup", "scanberry", "foroffice", "allart", "online_kassa"):
-            matched = [i for i in reps if i.get("category") in ("printing_tech", "consumables", "computers_laptops", "parts_zip")]
-            return matched[:980]
-        # Consumer & B2B Marketplaces / Federal Retail (Wildberries, Ozon, Yandex Market, Megamarket, Avito, DNS, Citilink, Komus, Merlion, etc.)
-        # Deterministic offset per sid so counts are realistic and distinct
-        limit_map = {
-            "wildberries": 880,
-            "ozon_retail": 910,
-            "yandex_market_retail": 895,
-            "megamarket": 780,
-            "avito_delivery": 840,
-            "mvideo": 540,
-            "eldorado": 510,
-            "aliexpress_ru": 690,
-            "ozon_business": 905,
-            "yandex_market_business": 890,
-            "citilink": 760,
-            "dns": 790,
-            "komus": 720,
-            "vseinstrumenti": 640,
-            "onlinetrade": 710,
-            "nix": 680,
-            "officemag": 590,
-            "merlion": 870,
-            "resource_media": 740,
-        }
-        return reps[:limit_map.get(sid, 1150)]
-
-    def _recalculate_source_counts(self):
-        """Update items_count and honest real-time sync telemetry for all 112 RF sources."""
+    def _recalculate_source_counts(self, connected_accounts: Optional[Dict[str, Any]] = None):
+        """Update items_count and honest real-time sync telemetry for all 109 RF sources."""
         counts: Dict[str, int] = {}
         for it in self.items:
             sid = (it.get("supplier") or {}).get("id")
@@ -462,7 +483,8 @@ class RadarEngine:
             "standardcopy", "holodilnik", "promelec",
         } | set(LIVE_SITE_CONFIGS.keys())
 
-        connected_accounts = self.storage.list_supplier_credentials_masked()
+        if connected_accounts is None:
+            connected_accounts = self.storage.list_supplier_credentials_masked()
         for s in self.sources:
             sid = s["id"]
             direct_c = counts.get(sid, 0)
@@ -632,8 +654,23 @@ class RadarEngine:
                     touched_items.append(item)
                     new_count += 1
 
-            self._build_real_photo_index(backfill_items=False)
-            self._recalculate_source_counts()
+            items_snapshot = list(self.items)
+
+        # Rebuild indexes & read SQLite credentials OUTSIDE self.lock so reads never stall
+        oem_map, model_map, cat_model_map = self._compute_real_photo_index(items_snapshot, yield_gil=False)
+        sm, bc, bs, oi, fc = self._compute_runtime_indexes(items_snapshot)
+        connected_accounts = self.storage.list_supplier_credentials_masked()
+        with self.lock:
+            self.oem_photo_map = oem_map
+            self.model_photo_map = model_map
+            self.cat_model_photo_map = cat_model_map
+            self._search_meta = sm
+            self._by_cat = bc
+            self._by_sup = bs
+            self._oem_index = oi
+            self._facets_cache = fc
+            self._sup_routes_cache.clear()
+            self._recalculate_source_counts(connected_accounts=connected_accounts)
 
         # Persist to SQLite WAL OUTSIDE self.lock so reads never block!
         self.save_cache(touched_items)
@@ -776,8 +813,9 @@ class RadarEngine:
         if tel:
             self.source_telemetry[supplier_id] = tel
             self.storage.save_source_statuses([tel])
+            masked_all = self.storage.list_supplier_credentials_masked()
             with self.lock:
-                self._recalculate_source_counts()
+                self._recalculate_source_counts(connected_accounts=masked_all)
 
         self.broadcast("source_updated", {"supplier_id": supplier_id, "source": self.sources_map[supplier_id]})
         return {
@@ -838,10 +876,11 @@ class RadarEngine:
         )
         self.source_telemetry[supplier_id] = tel
         self.storage.save_source_statuses([tel])
+        masked_all = self.storage.list_supplier_credentials_masked()
         with self.lock:
-            self._recalculate_source_counts()
+            self._recalculate_source_counts(connected_accounts=masked_all)
         self.broadcast("source_updated", {"supplier_id": supplier_id, "source": self.sources_map[supplier_id]})
-        masked = self.storage.list_supplier_credentials_masked().get(supplier_id)
+        masked = masked_all.get(supplier_id)
         if items:
             msg = f"Аккаунт «{sup['name']}» подключен: загружено {len(items)} позиций (новых: {added}, обновлено: {upd})"
         else:
@@ -861,8 +900,9 @@ class RadarEngine:
     def disconnect_supplier_account(self, supplier_id: str) -> Dict[str, Any]:
         """Remove locally saved supplier credentials."""
         deleted = self.storage.delete_supplier_credentials(supplier_id)
+        masked_all = self.storage.list_supplier_credentials_masked()
         with self.lock:
-            self._recalculate_source_counts()
+            self._recalculate_source_counts(connected_accounts=masked_all)
         if supplier_id in self.sources_map:
             self.broadcast("source_updated", {"supplier_id": supplier_id, "source": self.sources_map[supplier_id]})
         return {
@@ -966,8 +1006,9 @@ class RadarEngine:
                 self.storage.save_source_statuses(all_tels)
 
             updated_count, new_count = self._merge_fresh_items(fresh_items)
+            masked_all = self.storage.list_supplier_credentials_masked()
             with self.lock:
-                self._recalculate_source_counts()
+                self._recalculate_source_counts(connected_accounts=masked_all)
 
             self.sync_count += 1
             self.last_sync_iso = utc_now_iso()
@@ -1009,9 +1050,11 @@ class RadarEngine:
             ("https://www.xcom-shop.ru/catalog/kompyutery_i_noytbyki/kompyuternye_komplektyyuschie/tverdotelnye_nakopiteli_ssd/?count=100", "pc_components", "SSD-накопители (M.2 NVMe / SATA)"),
         ]
         sup = self.sources_map.get("xcom", {})
+        consec_fails = 0
         for url, cat_key, subcat_key in urls:
             try:
-                r = SHARED_SESSION.get(url, headers=BROWSER_HEADERS, timeout=6)
+                r = SHARED_SESSION.get(url, headers=BROWSER_HEADERS, timeout=(5.0, 10.0))
+                consec_fails = 0
                 if r.status_code == 200:
                     cards = re.findall(
                         r'data-dl-product="([^"]+)".*?<a[^>]*href="(/[^"]+_\d+\.html)"[^>]*title="([^"]*)"[^>]*>.*?<img[^>]*src="([^"]+)"',
@@ -1069,6 +1112,11 @@ class RadarEngine:
                             "updated_at": datetime.utcnow().isoformat() + "Z",
                             "supplier": sup
                         })
+            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+                consec_fails += 1
+                print(f"[RadarEngine] X-Com sync error: {e}")
+                if consec_fails >= 2:
+                    break
             except Exception as e:
                 print(f"[RadarEngine] X-Com sync error: {e}")
         return items
@@ -1085,7 +1133,7 @@ class RadarEngine:
         for url, sup_id, sup_name in endpoints:
             sup = self.sources_map.get(sup_id, {})
             try:
-                r = SHARED_SESSION.get(url, headers={"User-Agent": BROWSER_HEADERS["User-Agent"], "Accept": "application/json"}, timeout=6)
+                r = _resilient_get(url, headers={"User-Agent": BROWSER_HEADERS["User-Agent"], "Accept": "application/json"}, timeout=(5.0, 10.0))
                 if r.status_code == 200:
                     data = r.json()
                     for p in data.get("products", []):
@@ -1165,7 +1213,7 @@ class RadarEngine:
         sup = self.sources_map.get("lazerka", {})
         items = []
         try:
-            r = SHARED_SESSION.get("https://lazerka.net/search-advanced?search_query=картридж", headers=BROWSER_HEADERS, timeout=6)
+            r = _resilient_get("https://lazerka.net/search-advanced?search_query=картридж", headers=BROWSER_HEADERS, timeout=(5.0, 10.0))
             if r.status_code == 200:
                 blocks = re.findall(
                     r'<div class="products__product">.*?<a href="(?P<url>[^"]+)" class="products__img-wrapper">.*?<img src="(?P<img_src>[^"]+)" alt="(?P<alt>[^"]+)"[^>]*>.*?<div class="products__availability">(?P<avail>[^<]+)</div>.*?<a href="[^"]*" class="products__name">(?P<title>[^<]+)</a>.*?<div class="products__brand">(?P<brand>[^<]+)</div>.*?<span class="products__price">(?P<price>\d+)</span>',
@@ -1225,7 +1273,7 @@ class RadarEngine:
         sup = self.sources_map.get("chipdip", {})
         items = []
         try:
-            r = SHARED_SESSION.get("https://www.chipdip.ru/catalog-show/chipy-dlya-printerov-3982", headers=BROWSER_HEADERS, timeout=6, verify=False)
+            r = _resilient_get("https://www.chipdip.ru/catalog-show/chipy-dlya-printerov-3982", headers=BROWSER_HEADERS, timeout=(5.0, 10.0))
             if r.status_code == 200:
                 for row_html in r.text.split('class="with-hover"')[1:25]:
                     m_sku = re.search(r'data-itemid="(\d+)"', row_html)
@@ -1352,10 +1400,12 @@ class RadarEngine:
         )
         existing_imgs = {it["id"]: (it.get("external_image_url", ""), it.get("img_verified", False)) for it in self.items if it.get("id", "").startswith("zz-")}
         t0 = time.time()
+        consec_fails = 0
         for q_term in ("C-EXV49", "HP", "Canon", "Kyocera", "Brother", "Pantum"):
             try:
                 q_enc = urllib.parse.quote(q_term.encode("cp1251", errors="replace"))
-                r = SHARED_SESSION.get(f"https://zipzip.ru/find/?model={q_enc}", headers=BROWSER_HEADERS, timeout=5, verify=False)
+                r = _resilient_get(f"https://zipzip.ru/find/?model={q_enc}", headers=BROWSER_HEADERS, timeout=(5.0, 10.0))
+                consec_fails = 0
                 if q_term == "C-EXV49":
                     sup["latency_ms"] = max(40, int((time.time() - t0) * 1000))
                 if r.status_code != 200:
@@ -1376,7 +1426,7 @@ class RadarEngine:
                     item_id = f"zz-live-{pid}"
                     prev_img, prev_ver = existing_imgs.get(item_id, ("", False))
                     if not prev_img:
-                        prev_img = self.lookup_real_photo(code, f"{brand} {desc}", "parts_zip")
+                        prev_img = self.lookup_real_photo(code=code, brand=brand, title=f"{brand} {desc}", cat="parts_zip")
                         prev_ver = bool(prev_img)
                     sub_lbl = "Чипы картриджей" if "чип" in desc.lower() else ("Термопленки и термоблоки" if "пленк" in desc.lower() else "Комплектующие и сервисный ЗИП")
                     items.append({
@@ -1419,9 +1469,11 @@ class RadarEngine:
                         "updated_at": datetime.utcnow().isoformat() + "Z",
                         "supplier": sup,
                     })
-            except (requests.exceptions.ConnectTimeout, requests.exceptions.ConnectionError):
-                # Fast-fail circuit breaker when upstream host is temporarily unreachable
-                break
+            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+                consec_fails += 1
+                print(f"[RadarEngine] ZipZip sync error ({q_term}): {e}")
+                if consec_fails >= 2:
+                    break
             except Exception as e:
                 print(f"[RadarEngine] ZipZip sync error ({q_term}): {e}")
         return items
@@ -1435,9 +1487,11 @@ class RadarEngine:
             ("https://www.regard.ru/catalog/1056/printery-i-mfu", "printing_tech", "МФУ лазерные"),
         ]
         t0 = time.time()
+        consec_fails = 0
         for url, cat_key, sub_key in urls:
             try:
-                r = SHARED_SESSION.get(url, headers=BROWSER_HEADERS, timeout=7, verify=False)
+                r = _resilient_get(url, headers=BROWSER_HEADERS, timeout=(5.0, 10.0))
+                consec_fails = 0
                 sup["latency_ms"] = max(45, int((time.time() - t0) * 1000))
                 if r.status_code != 200:
                     continue
@@ -1502,6 +1556,11 @@ class RadarEngine:
                                 "updated_at": datetime.utcnow().isoformat() + "Z",
                                 "supplier": sup,
                             })
+            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+                consec_fails += 1
+                print(f"[RadarEngine] Regard sync error: {e}")
+                if consec_fails >= 2:
+                    break
             except Exception as e:
                 print(f"[RadarEngine] Regard sync error: {e}")
         return items
@@ -1515,9 +1574,11 @@ class RadarEngine:
             re.S
         )
         t0 = time.time()
+        consec_fails = 0
         for q in ("принтер лазерный", "картридж HP", "картридж Kyocera"):
             try:
-                r = SHARED_SESSION.get(f"https://positronica.ru/search/?q={urllib.parse.quote(q)}", headers=BROWSER_HEADERS, timeout=7, verify=False)
+                r = _resilient_get(f"https://positronica.ru/search/?q={urllib.parse.quote(q)}", headers=BROWSER_HEADERS, timeout=(5.0, 10.0))
+                consec_fails = 0
                 sup["latency_ms"] = max(50, int((time.time() - t0) * 1000))
                 if r.status_code != 200:
                     continue
@@ -1576,6 +1637,11 @@ class RadarEngine:
                         "updated_at": datetime.utcnow().isoformat() + "Z",
                         "supplier": sup,
                     })
+            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+                consec_fails += 1
+                print(f"[RadarEngine] Positronica sync error: {e}")
+                if consec_fails >= 2:
+                    break
             except Exception as e:
                 print(f"[RadarEngine] Positronica sync error: {e}")
         return items
@@ -1586,7 +1652,7 @@ class RadarEngine:
         items = []
         t0 = time.time()
         try:
-            r = SHARED_SESSION.get("https://cartridge-market.ru/index.php?route=product/search&search=HP&limit=40", headers=BROWSER_HEADERS, timeout=7, verify=False)
+            r = _resilient_get("https://cartridge-market.ru/index.php?route=product/search&search=HP&limit=40", headers=BROWSER_HEADERS, timeout=(5.0, 10.0))
             sup["latency_ms"] = max(45, int((time.time() - t0) * 1000))
             if r.status_code == 200:
                 for ch in r.text.split('class="product-thumb product_')[1:35]:
@@ -1655,7 +1721,7 @@ class RadarEngine:
         items: List[Dict[str, Any]] = []
         t0 = time.time()
         try:
-            r = SHARED_SESSION.get("https://www.kns.ru/catalog/printery/", headers=BROWSER_HEADERS, timeout=7, verify=False)
+            r = _resilient_get("https://www.kns.ru/catalog/printery/", headers=BROWSER_HEADERS, timeout=(5.0, 10.0))
             sup["latency_ms"] = max(45, int((time.time() - t0) * 1000))
             if r.status_code == 200:
                 sup["status"] = "online"
@@ -1731,7 +1797,7 @@ class RadarEngine:
         items: List[Dict[str, Any]] = []
         t0 = time.time()
         try:
-            r = SHARED_SESSION.get("https://www.standardcopy.ru/catalog/hp.html", headers=BROWSER_HEADERS, timeout=7, verify=False)
+            r = _resilient_get("https://www.standardcopy.ru/catalog/hp.html", headers=BROWSER_HEADERS, timeout=(5.0, 10.0))
             sup["latency_ms"] = max(45, int((time.time() - t0) * 1000))
             if r.status_code == 200:
                 sup["status"] = "online"
@@ -1811,12 +1877,10 @@ class RadarEngine:
         t0 = time.time()
         for q_term in ("принтер", "ноутбук"):
             try:
-                r = SHARED_SESSION.get(
+                r = _resilient_get(
                     f"https://www.holodilnik.ru/search/?search={urllib.parse.quote(q_term)}",
                     headers=BROWSER_HEADERS,
-                    timeout=7,
-                    verify=False,
-                )
+                    timeout=(5.0, 10.0))
                 if q_term == "принтер":
                     sup["latency_ms"] = max(55, int((time.time() - t0) * 1000))
                 if r.status_code != 200:
@@ -1901,12 +1965,10 @@ class RadarEngine:
         items: List[Dict[str, Any]] = []
         t0 = time.time()
         try:
-            r = SHARED_SESSION.get(
+            r = _resilient_get(
                 f"https://www.promelec.ru/search/?query={urllib.parse.quote('вентилятор 12V')}",
                 headers=BROWSER_HEADERS,
-                timeout=7,
-                verify=False,
-            )
+                timeout=(5.0, 10.0))
             sup["latency_ms"] = max(50, int((time.time() - t0) * 1000))
             if r.status_code == 200:
                 sup["status"] = "online"
@@ -1978,101 +2040,6 @@ class RadarEngine:
                     })
         except Exception as e:
             print(f"[RadarEngine] Promelec sync error: {e}")
-        return items
-
-    def _sync_live_printmall(self) -> List[Dict[str, Any]]:
-        """Fetch fresh cartridges, drums & ZIP parts with real photos from PrintMall.ru (1C-Bitrix SSR)."""
-        sup = self.sources_map.get("printmall", {})
-        if not sup:
-            return []
-        items: List[Dict[str, Any]] = []
-        urls = [
-            "https://printmall.ru/catalog/kartridzhi/",
-            "https://printmall.ru/catalog/zapchasti/",
-        ]
-        t0 = time.time()
-        for idx_u, url in enumerate(urls):
-            try:
-                r = SHARED_SESSION.get(url, headers=BROWSER_HEADERS, timeout=6, verify=False)
-                if idx_u == 0:
-                    sup["latency_ms"] = max(45, int((time.time() - t0) * 1000))
-                if r.status_code != 200:
-                    continue
-                sup["status"] = "online"
-                chunks = r.text.split('class="item_block')
-                for blk in chunks[1:45]:
-                    m_a = re.search(r'class="item-title"[^>]*>.*?<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', blk, re.S)
-                    if not m_a:
-                        continue
-                    href = m_a.group(1).strip()
-                    title = re.sub(r"<[^>]+>", " ", html.unescape(m_a.group(2))).strip()
-                    title = re.sub(r"\s+", " ", title).replace("-", "-").replace("-", "-")
-                    if len(title) < 6:
-                        continue
-                    m_pr = re.search(r'class="price_value"[^>]*>([^<]+)<', blk)
-                    if not m_pr:
-                        continue
-                    p_str = re.sub(r"[^\d\.,]", "", html.unescape(m_pr.group(1))).replace(",", ".")
-                    if not p_str:
-                        continue
-                    price = round(float(p_str), 2)
-                    if price <= 30:
-                        continue
-                    m_img = re.search(r'(?:data-src|src)=["\'](/upload/iblock/[^"\']+)["\']', blk)
-                    ext_img = normalize_image_url("https://printmall.ru" + m_img.group(1)) if m_img else ""
-                    slug = href.strip("/").split("/")[-1][:36]
-                    cat, cat_label, sub = classify_item_category(title)
-                    oem_tokens = _extract_part_tokens(title)
-                    oem = oem_tokens[0] if oem_tokens else f"PM-{slug[:18].upper()}"
-                    brand = "OEM"
-                    for b_cand in ("HP", "Kyocera", "Canon", "Xerox", "Ricoh", "Pantum", "Brother", "Konica", "Samsung", "Lexmark", "Epson", "Sharp", "Toshiba", "CET", "Hi-Black", "Bulat", "Cactus", "Sakura"):
-                        if b_cand.lower() in title.lower():
-                            brand = b_cand
-                            break
-                    p_url = href if href.startswith("http") else f"https://printmall.ru{href}"
-                    items.append({
-                        "id": f"item-pm-{slug}",
-                        "title": title[:165],
-                        "category": cat,
-                        "category_label": cat_label,
-                        "subcategory": sub,
-                        "brand": brand,
-                        "oem_part": oem[:32],
-                        "sku": f"PM-{slug[:20].upper()}",
-                        "origin_type": "compatible" if any(k in title.lower() for k in ("совмест", "bulat", "булат", "hi-black", "cet", "sakura", "cactus", "s-line")) else "oem",
-                        "origin_label": "Совместимый B2B" if any(k in title.lower() for k in ("совмест", "bulat", "булат", "hi-black", "cet", "sakura", "cactus", "s-line")) else "Оригинал (OEM)",
-                        "compatibility": [f"Техника {brand}", oem],
-                        "specs": {"Бренд": brand, "Партномер": oem, "Поставщик": "Принтмолл"},
-                        "description": title,
-                        "price_rub": price,
-                        "prev_price_rub": price,
-                        "wholesale_price_rub": round(price * 0.93, 2),
-                        "wholesale_min_qty": 3,
-                        "vat_included": True,
-                        "vat_label": "В т.ч. НДС 20%",
-                        "stock_qty": 15,
-                        "stock_status": "В наличии",
-                        "stock_label": "В наличии на складе",
-                        "warehouse_city": "Москва",
-                        "delivery_hours": 24,
-                        "delivery_label": "1 день (МСК), 2-5 дней (РФ)",
-                        "payment_score": 9.7,
-                        "payment_methods": sup.get("payment_methods", ["Счёт с НДС 20%", "ЭДО", "Картой МИР"]),
-                        "has_edo": True,
-                        "has_card_payment": True,
-                        "has_postpay": True,
-                        "image_url": f"/api/image-proxy?url={urllib.parse.quote(ext_img)}&cat={cat}&sub={urllib.parse.quote(sub)}&brand={urllib.parse.quote(brand)}&code={urllib.parse.quote(oem)}" if ext_img else f"/api/svg-thumb?cat={cat}&sub={urllib.parse.quote(sub)}&brand={urllib.parse.quote(brand)}&code={urllib.parse.quote(oem)}",
-                        "external_image_url": ext_img,
-                        "img_verified": bool(ext_img),
-                        "product_url": p_url,
-                        "is_live_scraped": True,
-                        "updated_at": datetime.utcnow().isoformat() + "Z",
-                        "supplier": sup,
-                    })
-            except (requests.exceptions.ConnectTimeout, requests.exceptions.ConnectionError):
-                break
-            except Exception as e:
-                print(f"[RadarEngine] PrintMall sync error: {e}")
         return items
 
     def live_search(self, query: str) -> List[Dict[str, Any]]:
@@ -2220,13 +2187,10 @@ class RadarEngine:
         offers: List[Dict[str, Any]] = []
 
         if target_id:
-            for it in self.items:
-                if it["id"] == target_id:
-                    target_item = it
-                    break
+            target_item = self.items_by_id.get(target_id)
 
         if not target_item and clean_oem:
-            for it in self.items:
+            for it in self._oem_index.get(clean_oem, ()):
                 if _norm_code(it.get("oem_part", "")) == clean_oem:
                     target_item = it
                     break
@@ -2259,7 +2223,15 @@ class RadarEngine:
         target_is_cartridge = target_cat == "consumables" and "тонер" not in (target_sub or "").lower()
 
         if candidate_codes:
-            for it in self.items:
+            cand_pool: List[Dict[str, Any]] = []
+            seen_cand_ids: set = set()
+            for c_tok in candidate_codes:
+                for it in self._oem_index.get(c_tok, ()):
+                    iid = it["id"]
+                    if iid not in seen_cand_ids:
+                        seen_cand_ids.add(iid)
+                        cand_pool.append(it)
+            for it in cand_pool:
                 if it["id"] in seen_offer_ids:
                     continue
                 if target_cat and it.get("category") != target_cat:
@@ -2272,18 +2244,8 @@ class RadarEngine:
                     tl_low = (it.get("title") or "").lower()
                     if any(w in tl_low for w in ("картридж", "тонер", "чип ", "фотобарабан", "драм", "ролик", "термопленк", "шлейф")):
                         continue
-
-                it_oem = _norm_code(it.get("oem_part", ""))
-                it_sku = _norm_code(it.get("sku", ""))
-                matched_code = (it_oem in candidate_codes or it_sku in candidate_codes)
-                if not matched_code:
-                    part_toks = set(_extract_part_tokens(f"{it.get('oem_part', '')} {it.get('title', '')}"))
-                    if candidate_codes & part_toks:
-                        matched_code = True
-
-                if matched_code:
-                    offers.append(it)
-                    seen_offer_ids.add(it["id"])
+                offers.append(it)
+                seen_offer_ids.add(it["id"])
 
         offers.sort(key=lambda x: (0 if x.get("in_stock", True) else 1, float(x.get("price_rub", 0))))
 
@@ -2356,81 +2318,98 @@ class RadarEngine:
         if allowed_days is not None and dest_obj is None:
             dest_obj = resolve_settlement("msk")
 
-        # 0. Supplier Selection (Strictly authentic direct items of the selected website)
-        if supplier and supplier != "all":
-            matched: List[Dict[str, Any]] = [i for i in self.items if i.get("supplier", {}).get("id") == supplier]
+        # 0. Start from the narrowest pre-indexed pool
+        has_sup = bool(supplier and supplier != "all")
+        has_cat = bool(cat and cat != "all")
+        if has_sup:
+            pool = self._by_sup.get(supplier, ())
+        elif has_cat:
+            pool = self._by_cat.get(cat, ())
         else:
-            matched = list(self.items)
+            pool = self.items
 
-        # 1. Category Filter
-        if cat and cat != "all":
-            matched = [i for i in matched if i.get("category") == cat]
-
-        # 2. Subcategory Filter
-        if sub and sub != "all":
-            matched = [i for i in matched if i.get("subcategory") == sub]
-
-        # 3. Brand Filter
-        if brand and brand != "all":
-            matched = [i for i in matched if i.get("brand", "").lower() == brand.lower()]
-
-        # 5. Full-Text Search (Multi-Token AND match)
-        if q and q.strip():
-            tokens = [t.lower() for t in q.strip().split()]
-            matched = [
-                i for i in matched
-                if all(
-                    t in f"{i.get('title', '')} {i.get('oem_part', '')} {i.get('sku', '')} {i.get('brand', '')} {i.get('subcategory', '')} {' '.join(i.get('compatibility', []))} {i.get('supplier', {}).get('name', '')}".lower()
-                    for t in tokens
-                )
-            ]
-
-        # 6. Bulk OEMs Filter (BOM Batch Matching)
+        has_sub = bool(sub and sub != "all")
+        brand_l = brand.lower() if (brand and brand != "all") else ""
+        tokens = [t.lower() for t in q.strip().split()] if (q and q.strip()) else []
+        norm_codes = []
         if bulk_oems and bulk_oems.strip():
             raw_codes = re.split(r"[,;\s]+", bulk_oems.strip())
             norm_codes = [_norm_code(c) for c in raw_codes if len(c.strip()) >= 2]
+        use_min = (min_price is not None and min_price > 0)
+        use_max = (max_price is not None and max_price > 0)
+        fav_set = favorite_ids if favorites_only else None
+        sm = self._search_meta
+
+        # Single-pass filter using precomputed _search_meta
+        matched: List[Dict[str, Any]] = []
+        in_stock_filtered_count = 0
+        matched_sup_ids: set = set()
+        for it in pool:
+            if has_sup and has_cat and it.get("category") != cat:
+                continue
+            if has_sub and it.get("subcategory") != sub:
+                continue
+            meta = sm.get(it["id"])
+            if brand_l:
+                it_bl = meta[3] if meta else it.get("brand", "").lower()
+                if it_bl != brand_l:
+                    continue
+            if tokens:
+                blob = meta[0] if meta else f"{it.get('title', '')} {it.get('oem_part', '')} {it.get('sku', '')} {it.get('brand', '')} {it.get('subcategory', '')}".lower()
+                if not all(t in blob for t in tokens):
+                    continue
             if norm_codes:
-                matched = [
-                    i for i in matched
-                    if any(
-                        nc in _norm_code(i.get("oem_part", "")) or nc in _norm_code(i.get("sku", "")) or nc in _norm_code(i.get("title", ""))
-                        for nc in norm_codes
-                    )
-                ]
+                n_oem = meta[1] if meta else _norm_code(it.get("oem_part", ""))
+                n_sku = meta[2] if meta else _norm_code(it.get("sku", ""))
+                blob = meta[0] if meta else it.get("title", "").lower()
+                if not any((nc in n_oem) or (nc in n_sku) or (nc in blob) for nc in norm_codes):
+                    continue
+            pr = float(it.get("price_rub") or 0)
+            if use_min and pr < min_price:
+                continue
+            if use_max and pr > max_price:
+                continue
+            it_in_stock = (it.get("stock_qty", 0) > 0 or it.get("stock_status") == "В наличии")
+            if in_stock and not it_in_stock:
+                continue
+            if card_pay and not it.get("has_card_payment", True):
+                continue
+            if vat_edo and not (it.get("vat_included") and it.get("has_edo")):
+                continue
+            if deferral and not it.get("has_postpay"):
+                continue
+            if fast_delivery and it.get("delivery_hours", 48) > 24:
+                continue
+            if oem_only and it.get("origin_type") != "oem":
+                continue
+            if compat_only and it.get("origin_type") != "compatible":
+                continue
+            if live_only and not it.get("is_live_scraped"):
+                continue
+            if favorites_only and it.get("id") not in (fav_set or ()):
+                continue
+            if price_drop_only and float(it.get("prev_price_rub") or 0) <= pr + 1.0:
+                continue
+            matched.append(it)
+            if it_in_stock:
+                in_stock_filtered_count += 1
+            sid_m = meta[4] if meta else (it.get("supplier") or {}).get("id")
+            if sid_m:
+                matched_sup_ids.add(sid_m)
 
-        # 7. Price Range Filter
-        if min_price is not None and min_price > 0:
-            matched = [i for i in matched if i.get("price_rub", 0) >= min_price]
-        if max_price is not None and max_price > 0:
-            matched = [i for i in matched if i.get("price_rub", 0) <= max_price]
-
-        # 8. Fast Toggles
-        if in_stock:
-            matched = [i for i in matched if i.get("stock_qty", 0) > 0 or i.get("stock_status") == "В наличии"]
-        if card_pay:
-            matched = [i for i in matched if i.get("has_card_payment", True)]
-        if vat_edo:
-            matched = [i for i in matched if i.get("vat_included") and i.get("has_edo")]
-        if deferral:
-            matched = [i for i in matched if i.get("has_postpay")]
-        if fast_delivery:
-            matched = [i for i in matched if i.get("delivery_hours", 48) <= 24]
-        if oem_only:
-            matched = [i for i in matched if i.get("origin_type") == "oem"]
-        if compat_only:
-            matched = [i for i in matched if i.get("origin_type") == "compatible"]
-        if live_only:
-            matched = [i for i in matched if i.get("is_live_scraped")]
-        if favorites_only:
-            fav_set = favorite_ids or set()
-            matched = [i for i in matched if i.get("id") in fav_set]
-        if price_drop_only:
-            matched = [i for i in matched if float(i.get("prev_price_rub") or 0) > float(i.get("price_rub") or 0) + 1.0]
-
-        # 8b. Logistics Calculation & Target Deadline Filtering
+        # 8b. Logistics calculation upfront ONLY when needed for deadline filter or route-aware sort
+        need_all_logistics = (
+            dest_obj is not None
+            and (
+                allowed_days is not None
+                or sort in ("landed_asc", "landed_desc", "delivery_asc", "b2b_best")
+            )
+        )
         log_map: Dict[str, Dict[str, Any]] = {}
-        if dest_obj is not None:
+        if need_all_logistics:
             filtered_by_deadline: List[Dict[str, Any]] = []
+            in_stock_filtered_count = 0
+            matched_sup_ids = set()
             for it in matched:
                 lg = calculate_item_logistics(
                     it,
@@ -2444,6 +2423,11 @@ class RadarEngine:
                     if allowed_days is not None and not lg.get("meets_deadline", True):
                         continue
                 filtered_by_deadline.append(it)
+                if it.get("stock_qty", 0) > 0 or it.get("stock_status") == "В наличии":
+                    in_stock_filtered_count += 1
+                sid_m = (it.get("supplier") or {}).get("id")
+                if sid_m:
+                    matched_sup_ids.add(sid_m)
             matched = filtered_by_deadline
 
         # 9. Sorting (Route & Landed-Cost Aware when Destination is Selected)
@@ -2519,51 +2503,24 @@ class RadarEngine:
         else:
             page_items = raw_page_items
 
-        # Calculate live stats
-        category_counts = {
-            "computers_laptops": 0,
-            "pc_components": 0,
-            "printing_tech": 0,
-            "consumables": 0,
-            "parts_zip": 0,
-        }
-        for i in self.items:
-            ck = i.get("category")
-            if ck in category_counts:
-                category_counts[ck] += 1
+        # Serve global facets from precomputed cache (O(1))
+        fc = self._facets_cache
+        category_counts = dict(fc.get("categories") or {})
+        if not has_cat:
+            subcat_counts = dict(fc.get("sub_all") or {})
+            sorted_brands = list(fc.get("brands_all") or [])
+        else:
+            subcat_counts = dict((fc.get("sub_by_cat") or {}).get(cat) or {})
+            sorted_brands = list((fc.get("brands_by_cat") or {}).get(cat) or [])
+        sup_counts = fc.get("sup_counts") or {}
 
-        # Calculate subcategory counts for currently selected category
-        subcat_counts = {}
-        target_sub_items = self.items if cat == "all" else [i for i in self.items if i.get("category") == cat]
-        for i in target_sub_items:
-            sk = i.get("subcategory")
-            if sk:
-                subcat_counts[sk] = subcat_counts.get(sk, 0) + 1
-
-        # Brands list
-        brand_set = set()
-        for i in target_sub_items:
-            b = i.get("brand")
-            if b:
-                brand_set.add(b)
-        sorted_brands = sorted(list(brand_set))
-
-        # Suppliers with counts (and supplier-level route/deadline evaluation when deadline_date is set!)
-        sup_counts = {}
-        for i in self.items:
-            sid = i.get("supplier", {}).get("id")
-            if sid:
-                sup_counts[sid] = sup_counts.get(sid, 0) + 1
-
-        suppliers_with_counts = []
-        eligible_suppliers_summary = []
-        for s in self.sources:
-            sid = s["id"]
-            direct_c = sup_counts.get(sid, 0)
-            eff_c = direct_c
-
-            sup_route = None
-            if dest_obj is not None:
+        # Suppliers with counts (route evaluation cached per destination+deadline)
+        route_key = (dest_obj["id"], allowed_days, bool(allow_express)) if dest_obj is not None else None
+        cached_routes = self._sup_routes_cache.get(route_key) if route_key is not None else None
+        if route_key is not None and cached_routes is None:
+            computed_routes: Dict[str, Any] = {}
+            for s in self.sources:
+                sid = s["id"]
                 probe_item = {
                     "id": f"probe-{sid}",
                     "title": "Картридж стандартный",
@@ -2575,21 +2532,31 @@ class RadarEngine:
                     "warehouse_city": s.get("city", "Москва"),
                     "supplier": s,
                 }
-                sup_route = calculate_item_logistics(
+                computed_routes[sid] = calculate_item_logistics(
                     probe_item,
                     dest_obj,
                     include_quotes=False,
                     allowed_days=allowed_days,
                     allow_express=allow_express,
                 )
-                if allowed_days is not None and sup_route and not sup_route.get("meets_deadline", True):
-                    # Filter out suppliers unable to deliver to dest_obj by deadline_date!
-                    continue
+            with self.lock:
+                if len(self._sup_routes_cache) >= 64:
+                    self._sup_routes_cache.clear()
+                self._sup_routes_cache[route_key] = computed_routes
+            cached_routes = computed_routes
+
+        suppliers_with_counts = []
+        for s in self.sources:
+            sid = s["id"]
+            direct_c = sup_counts.get(sid, 0)
+            sup_route = cached_routes.get(sid) if cached_routes is not None else None
+            if allowed_days is not None and sup_route and not sup_route.get("meets_deadline", True):
+                continue
 
             sup_entry = {
                 "id": sid,
                 "name": s["name"],
-                "count": eff_c,
+                "count": direct_c,
                 "direct_count": direct_c,
                 "integration_mode": s.get("integration_mode", "live_http" if direct_c > 0 else "api_marketplace"),
                 "gateway_status_label": s.get("gateway_status_label", "Прямой LIVE-склад" if direct_c > 0 else "Витрина OEM"),
@@ -2600,14 +2567,12 @@ class RadarEngine:
                 sup_entry["eta_label"] = sup_route["eta_label"]
                 sup_entry["shipping_from_rub"] = sup_route["shipping_rub"]
                 sup_entry["deadline_mode"] = sup_route["deadline_mode"]
-                eligible_suppliers_summary.append(sup_entry)
             suppliers_with_counts.append(sup_entry)
 
-        in_stock_filtered_count = len([i for i in matched if i.get("stock_qty", 0) > 0 or i.get("stock_status") == "В наличии"])
         if allowed_days is not None and dest_obj is not None and supplier == "all":
             active_sups_filtered = len(suppliers_with_counts)
         else:
-            active_sups_filtered = len(set(i.get("supplier", {}).get("id") for i in matched if i.get("supplier")))
+            active_sups_filtered = len(matched_sup_ids)
 
         stats = {
             "total_items": len(self.items),
@@ -2646,5 +2611,27 @@ class RadarEngine:
         }
 
     def get_stats(self) -> Dict[str, Any]:
-        """Compact global catalog statistics."""
-        return self.filter_catalog(page=1, per_page=1)["stats"]
+        """Compact global catalog statistics in O(1) from cached facets."""
+        fc = self._facets_cache
+        sup_counts = fc.get("sup_counts") or {}
+        suppliers_with_counts = [
+            {
+                "id": s["id"],
+                "name": s["name"],
+                "count": sup_counts.get(s["id"], 0),
+                "direct_count": sup_counts.get(s["id"], 0),
+                "integration_mode": s.get("integration_mode", "live_http" if sup_counts.get(s["id"], 0) > 0 else "api_marketplace"),
+                "gateway_status_label": s.get("gateway_status_label", "Прямой LIVE-склад" if sup_counts.get(s["id"], 0) > 0 else "Витрина OEM"),
+            }
+            for s in self.sources
+        ]
+        return {
+            "total_items": fc.get("total_items", len(self.items)),
+            "total_sources": len(self.sources),
+            "live_http_sources_ok": len([s for s in self.sources if s.get("items_count", 0) > 0]),
+            "live_verified_now": len([s for s in self.sources if s.get("status") == "live_ok"]),
+            "categories": dict(fc.get("categories") or {}),
+            "subcategories": dict(fc.get("sub_all") or {}),
+            "brands": list(fc.get("brands_all") or []),
+            "suppliers_with_counts": suppliers_with_counts,
+        }

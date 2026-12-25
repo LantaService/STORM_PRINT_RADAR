@@ -393,7 +393,7 @@ NEW_RF_SUPPLIERS: List[Dict[str, Any]] = [
 
 
 def apply_supplier_extensions(base_suppliers: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Patches legacy entries, removes bankrupt pleer_ru, and appends 32 verified RF suppliers (112 total)."""
+    """Patches legacy entries, removes archived domains, and appends verified RF suppliers (109 total)."""
     out: List[Dict[str, Any]] = []
     seen = set()
     for sup in base_suppliers:

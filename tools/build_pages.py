@@ -152,20 +152,27 @@ def _scrape_live_items() -> tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]
         if not sup:
             return sid, [], {"status": "error", "items_count": 0}
         try:
-            rows = sync_configured_site(sid, sup)
+            rows, tel = sync_configured_site(sup)
             norm_rows = []
-            for r in rows:
-                cat, sub = normalize_category_and_sub(
+            for r in rows or []:
+                cat, cat_lbl, sub = normalize_category_and_sub(
                     r.get("category", ""),
                     r.get("subcategory", ""),
                     r.get("title", ""),
                     r.get("origin_type", ""),
                 )
                 r["category"] = cat
+                r["category_label"] = cat_lbl
                 r["subcategory"] = sub
                 norm_rows.append(r)
-            st = "live_ok" if norm_rows else "empty"
-            return sid, norm_rows, {"status": st, "items_count": len(norm_rows)}
+            out_tel = dict(tel or {})
+            out_tel["status"] = "live_ok" if norm_rows else (out_tel.get("status") or "empty")
+            out_tel["items_count"] = len(norm_rows)
+            if out_tel.get("latency_ms") and not out_tel.get("response_ms"):
+                out_tel["response_ms"] = int(out_tel["latency_ms"])
+            if out_tel.get("last_sync_at") and not out_tel.get("last_sync"):
+                out_tel["last_sync"] = out_tel["last_sync_at"]
+            return sid, norm_rows, out_tel
         except Exception as exc:
             return sid, [], {"status": "error", "items_count": 0, "error": str(exc)[:120]}
 
@@ -181,8 +188,15 @@ def _scrape_live_items() -> tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]
         sid = s["id"]
         if sid not in telemetry:
             try:
-                pr = probe_source_health(s)
-                telemetry[sid] = pr
+                pr = probe_source_health(s.get("website") or "")
+                err_str = str(pr.get("error") or "")
+                st_val = "reachable" if pr.get("ok") else ("waf" if "WAF" in err_str else "b2b_ready")
+                telemetry[sid] = {
+                    "status": st_val,
+                    "http_code": int(pr.get("http_code") or 0),
+                    "response_ms": int(pr.get("latency_ms") or 0),
+                    "items_count": 0,
+                }
             except Exception:
                 telemetry[sid] = {"status": "b2b_ready", "items_count": 0}
 
@@ -214,7 +228,7 @@ def build_pages(scrape: bool = False, max_items: int = 2400) -> Dict[str, Any]:
     if scrape:
         items, telemetry = _scrape_live_items()
         total_full = len(items)
-        # Preserve existing snapshot items if scrape yielded too few (e.g., geo-blocked runner IP)
+        # Preserve existing snapshot items & healthy telemetry if scrape yielded too few (e.g., geo-blocked runner IP)
         existing_snap = os.path.join(DOCS_DIR, "snapshot.json")
         if len(items) < 200 and os.path.isfile(existing_snap):
             try:
@@ -226,6 +240,21 @@ def build_pages(scrape: bool = False, max_items: int = 2400) -> Dict[str, Any]:
                     for pi in prev_items:
                         if pi.get("id") not in seen:
                             items.append(pi)
+                    prev_total = int(prev.get("total_full_catalog") or 0)
+                    if prev_total > total_full:
+                        total_full = prev_total
+                    for ps in (prev.get("sources") or []):
+                        psid = ps.get("id")
+                        pst = ps.get("status")
+                        cur_t = telemetry.get(psid) or {}
+                        if psid and pst and pst != "error" and int(cur_t.get("items_count") or 0) == 0:
+                            telemetry[psid] = {
+                                "status": pst,
+                                "items_count": int(ps.get("items_count") or 0),
+                                "last_sync": ps.get("last_sync") or "",
+                                "http_code": int(ps.get("http_code") or 0),
+                                "response_ms": int(ps.get("response_ms") or 0),
+                            }
             except Exception:
                 pass
     elif os.path.isfile(DB_PATH):
@@ -263,9 +292,12 @@ def build_pages(scrape: bool = False, max_items: int = 2400) -> Dict[str, Any]:
             "name": row[1],
             "region": row[2],
             "federal_district": row[3],
+            "fd": row[3],
             "lat": row[4],
             "lon": row[5],
             "tier": row[6],
+            "has_tk_terminal": row[6] in ("macro", "regional", "city", "air"),
+            "has_cdek_pvz": row[6] in ("macro", "regional", "city", "town", "air"),
         }
         for row in BUILTIN_SETTLEMENTS_RAW
     ]

@@ -1,4 +1,4 @@
-/* STORM PRINT RADAR 2.0.1 - STORM AURORA FLUID DESIGN SYSTEM */
+/* STORM PRINT RADAR 2.4.0 - STORM AURORA FLUID DESIGN SYSTEM */
 /* STRICT MANDATE: ZERO TRUNCATION, ZERO EMOJIS, EXPLICIT GPU TRANSITIONS, WCAG AA CONTRAST */
 
 /* ==========================================================================
@@ -58,9 +58,9 @@
 }
 
 :root[data-storm-theme="DAY"] {
-  --storm-accent-text: #5B21B6;
-  --storm-btn-bg: linear-gradient(135deg, #6D28D9, #4C1D95);
-  --storm-btn-bg-hover: linear-gradient(135deg, #5B21B6, #3B0764);
+  --storm-accent-text: #0F4F8A;
+  --storm-btn-bg: linear-gradient(135deg, #1A6FB5, #0F4F8A);
+  --storm-btn-bg-hover: linear-gradient(135deg, #0F4F8A, #0C3B68);
   --storm-btn-fg: #FFFFFF;
   --storm-bg-primary: #F8FAFC;
   --storm-bg-header: #FFFFFF;
@@ -70,17 +70,17 @@
   --storm-bg-elevated: #F8FAFC;
   --storm-bg-card-hover: #F8FAFC;
   --storm-bg-input: #FFFFFF;
-  --storm-accent-soft: rgba(109, 40, 217, 0.10);
+  --storm-accent-soft: rgba(26, 111, 181, 0.10);
   --storm-shadow-card: 0 4px 16px -2px rgba(15, 23, 42, 0.06);
   --storm-text-primary: #0F172A;
   --storm-text-secondary: #334155;
   --storm-text-muted: #64748B;
   --storm-border-subtle: rgba(15, 23, 42, 0.13);
   --storm-border-highlight: rgba(15, 23, 42, 0.22);
-  --storm-accent: #6D28D9;
-  --storm-accent-hover: #5B21B6;
-  --storm-accent-deep: #4C1D95;
-  --storm-accent-glow: rgba(109, 40, 217, 0.25);
+  --storm-accent: #1A6FB5;
+  --storm-accent-hover: #0F4F8A;
+  --storm-accent-deep: #0C3B68;
+  --storm-accent-glow: rgba(26, 111, 181, 0.25);
   --storm-success: #047857;
   --storm-success-glow: rgba(5, 150, 105, 0.25);
   --storm-warning: #D97706;
@@ -90,7 +90,7 @@
   --storm-btn-3d-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 0.65),
     inset 0 -2px 0 rgba(0, 0, 0, 0.20),
-    0 4px 12px -2px rgba(109, 40, 217, 0.35);
+    0 4px 12px -2px rgba(26, 111, 181, 0.32);
   --storm-btn-3d-pressed:
     inset 0 2px 3px rgba(0, 0, 0, 0.25),
     0 1px 4px rgba(0, 0, 0, 0.15);
@@ -2390,21 +2390,21 @@ textarea::placeholder {
 }
 
 [data-storm-theme="DAY"] .version-badge {
-  background: rgba(109, 40, 217, 0.12);
-  border-color: rgba(109, 40, 217, 0.32);
-  color: #5B21B6;
+  background: rgba(26, 111, 181, 0.12);
+  border-color: rgba(26, 111, 181, 0.32);
+  color: #0F4F8A;
 }
 
 [data-storm-theme="DAY"] .cat-tab-btn.active {
   background: #FFFFFF;
-  color: #5B21B6;
-  border-color: #6D28D9;
+  color: #0F4F8A;
+  border-color: #1A6FB5;
 }
 
 [data-storm-theme="DAY"] .subcat-pill.active,
 [data-storm-theme="DAY"] .toggle-chip.active {
-  background: rgba(109, 40, 217, 0.14);
-  border-color: #6D28D9;
+  background: rgba(26, 111, 181, 0.14);
+  border-color: #1A6FB5;
   color: #2E1065;
 }
 
@@ -2414,7 +2414,7 @@ textarea::placeholder {
 }
 
 [data-storm-theme="DAY"] .dnd-overlay .dnd-icon-ring {
-  color: #C4B5FD;
+  color: #BFDBFE;
 }
 
 .compare-row-current td {
@@ -2422,7 +2422,7 @@ textarea::placeholder {
 }
 
 [data-storm-theme="DAY"] .compare-row-current td {
-  background: rgba(109, 40, 217, 0.08);
+  background: rgba(26, 111, 181, 0.08);
 }
 
 /* === STORM v10 DIRECT SUPPLIER PRODUCT LINK BUTTONS === */
@@ -2539,9 +2539,9 @@ textarea::placeholder {
 }
 
 [data-storm-theme="DAY"] .badge-card-pay {
-  background: rgba(109, 40, 217, 0.12);
-  border-color: rgba(109, 40, 217, 0.42);
-  color: #4C1D95;
+  background: rgba(26, 111, 181, 0.12);
+  border-color: rgba(26, 111, 181, 0.42);
+  color: #0C3B68;
 }
 
 .card-mp-quick-row {

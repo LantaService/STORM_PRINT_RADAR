@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-SQLite WAL Storage Engine for STORM PRINT RADAR 2.0.0.
+SQLite WAL Storage Engine for STORM PRINT RADAR 2.4.0.
 Replaces the monolithic 105MB catalog_cache.json with normalized relational storage:
 - catalog_items (stores supplier_id instead of duplicating 1KB supplier dicts 32,000x)
 - price_history (tracks price changes across sync cycles)
@@ -117,7 +117,7 @@ CREATE TABLE IF NOT EXISTS users (
     company_name TEXT NOT NULL DEFAULT '',
     company_inn TEXT NOT NULL DEFAULT '',
     default_city TEXT NOT NULL DEFAULT 'Москва',
-    preferred_theme TEXT NOT NULL DEFAULT 'midnight',
+    preferred_theme TEXT NOT NULL DEFAULT 'LANTA',
     vat_only INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     last_login_at TEXT NOT NULL DEFAULT ''
@@ -201,6 +201,10 @@ class RadarStorage:
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, timeout=20.0, check_same_thread=False)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout=15000")
+        conn.execute("PRAGMA temp_store=MEMORY")
+        conn.execute("PRAGMA cache_size=-16000")
+        conn.execute("PRAGMA synchronous=NORMAL")
         return conn
 
     def _init_schema(self):
@@ -439,11 +443,15 @@ class RadarStorage:
         with self._write_lock:
             conn = self._connect()
             try:
-                # Check existing prices so price_history only logs changes or first snapshot
+                # Check existing prices only for incoming IDs so price_history logs changes or first snapshot
                 existing_prices = {}
                 if price_points:
-                    for r in conn.execute("SELECT id, price_rub FROM catalog_items"):
-                        existing_prices[r["id"]] = float(r["price_rub"])
+                    ids_to_check = [p[0] for p in price_points]
+                    for i in range(0, len(ids_to_check), 500):
+                        chunk = ids_to_check[i:i + 500]
+                        ph = ",".join("?" for _ in chunk)
+                        for r in conn.execute(f"SELECT id, price_rub FROM catalog_items WHERE id IN ({ph})", chunk):
+                            existing_prices[r["id"]] = float(r["price_rub"])
                 conn.executemany(sql, rows_to_upsert)
                 if price_points:
                     filtered_ph = [

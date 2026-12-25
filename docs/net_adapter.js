@@ -1,5 +1,5 @@
 /**
- * STORM PRINT RADAR 2.1.0 - External Network, Bearer Auth & GitHub Pages Static Snapshot Adapter
+ * STORM PRINT RADAR 2.4.0 - External Network, Bearer Auth & GitHub Pages Static Snapshot Adapter
  * Loaded before app.js and features.js.
  *
  * Modes:
@@ -119,14 +119,23 @@
             return Object.assign({}, it, { supplier: sup });
           });
           snapshotData = {
-            version: raw.version || "2.1.0",
+            version: raw.version || "2.4.0",
             generated_at: raw.generated_at || new Date().toISOString(),
             total_full_catalog: raw.total_full_catalog || items.length,
             sources,
             sourcesMap,
             items,
             itemsById: Object.fromEntries(items.map((x) => [x.id, x])),
-            settlements: Array.isArray(raw.settlements) ? raw.settlements : [],
+            settlements: (Array.isArray(raw.settlements) ? raw.settlements : []).map((c) => {
+              const tier = c.tier || "city";
+              const fd = c.fd || c.federal_district || "";
+              return Object.assign({}, c, {
+                fd,
+                federal_district: c.federal_district || fd,
+                has_tk_terminal: c.has_tk_terminal !== undefined ? Boolean(c.has_tk_terminal) : ["macro", "regional", "city", "air"].includes(tier),
+                has_cdek_pvz: c.has_cdek_pvz !== undefined ? Boolean(c.has_cdek_pvz) : ["macro", "regional", "city", "town", "air"].includes(tier),
+              });
+            }),
           };
           updateNetBanner();
           return snapshotData;
@@ -134,7 +143,7 @@
         .catch((err) => {
           console.warn("STORM static snapshot load failed:", err);
           snapshotData = {
-            version: "2.1.0",
+            version: "2.4.0",
             generated_at: new Date().toISOString(),
             total_full_catalog: 0,
             sources: [],
@@ -207,7 +216,7 @@
     if (!destObj) return null;
     const rawOrigin = String(item.warehouse_city || (item.supplier && item.supplier.city) || "Москва");
     const originParts = rawOrigin.split(/[/,;]+/).map((x) => x.trim()).filter(Boolean);
-    let bestHub = resolveCity(snap, originParts[0] || "Москва") || { name: "Москва", lat: 55.7558, lon: 37.6173, tier: "macro" };
+    let bestHub = resolveCity(snap, originParts[0] || "Москва") || { id: "msk", name: "Москва", lat: 55.7558, lon: 37.6173, tier: "macro" };
     let bestDist = haversineKm(bestHub.lat, bestHub.lon, destObj.lat, destObj.lon);
     for (const p of originParts.slice(1)) {
       const cand = resolveCity(snap, p);
@@ -220,53 +229,132 @@
       }
     }
     const roadKm = Math.round(bestDist * 1.18);
+    const sameCity = Boolean((bestHub.id && destObj.id && bestHub.id === destObj.id) || roadKm < 35);
     const inStock = Number(item.stock_qty || 0) > 0 || item.stock_status === "В наличии";
     const dispatchDays = inStock ? 0 : 4;
-    let transitMin = 1;
-    let transitMax = 2;
-    let shipRub = 390;
-    let carrier = "СДЭК";
-    let modeLabel = "Авто / ТК";
+    const titleLow = String(item.title || "").toLowerCase();
+    const cat = String(item.category || "");
+    let weightKg = 1.2;
+    let cargoClass = "Стандартный груз";
+    if (cat === "printing_tech" || titleLow.includes("мфу") || titleLow.includes("принтер")) {
+      weightKg = titleLow.includes("а3") || titleLow.includes("a3") ? 28.0 : 10.5;
+      cargoClass = weightKg > 15 ? "Крупногабарит (ТК)" : "Оргтехника";
+    } else if (cat === "computers_laptops") {
+      weightKg = titleLow.includes("ноутбук") ? 2.6 : 7.5;
+      cargoClass = "Техника (хрупкий)";
+    } else if (cat === "parts_zip") {
+      weightKg = titleLow.includes("печк") || titleLow.includes("термоузел") || titleLow.includes("fuser") ? 2.2 : 0.6;
+      cargoClass = "ЗИП / комплектующие";
+    } else if (cat === "pc_components") {
+      weightKg = 0.8;
+      cargoClass = "Комплектующие ПК";
+    }
 
-    if (roadKm < 60) {
-      transitMin = 0;
-      transitMax = 1;
-      shipRub = 350;
+    let stdMin = 1;
+    let stdMax = 2;
+    let stdShip = 390;
+    let carrier = "СДЭК";
+    let isExpress = false;
+
+    if (sameCity) {
+      stdMin = 0;
+      stdMax = 1;
+      stdShip = Math.round(320 + weightKg * 15);
       carrier = "Курьер / Самовывоз";
-      modeLabel = "Внутри города";
-    } else if (destObj.tier === "air" || (allowExpress && roadKm > 900)) {
-      transitMin = Math.max(1, Math.round(roadKm / 1800) + 1);
-      transitMax = transitMin + 1;
-      shipRub = Math.round(950 + roadKm * 0.45);
-      carrier = "СДЭК Авиа-экспресс";
-      modeLabel = "Авиа-экспресс";
+    } else if (destObj.tier === "air") {
+      stdMin = Math.max(2, Math.round(roadKm / 1800) + 1);
+      stdMax = stdMin + 2;
+      stdShip = Math.round(920 + roadKm * 0.35 + weightKg * 140);
+      carrier = "СДЭК Авиа";
+      isExpress = true;
     } else {
-      transitMin = Math.max(1, Math.round(roadKm / 650));
-      transitMax = transitMin + 2;
-      shipRub = Math.round(450 + roadKm * 0.22);
+      stdMin = Math.max(1, Math.round(roadKm / 650));
+      stdMax = stdMin + 2;
+      stdShip = Math.round(420 + roadKm * 0.2 + weightKg * 35);
       carrier = roadKm > 1200 ? "Деловые Линии / ПЭК" : "СДЭК / ПЭК";
     }
 
-    const totalMin = dispatchDays + transitMin;
-    const totalMax = dispatchDays + transitMax;
-    const meets = allowedDays === null || allowedDays === undefined ? true : totalMax <= allowedDays;
+    const totalStdMin = dispatchDays + stdMin;
+    const totalStdMax = dispatchDays + stdMax;
+    let totalMin = totalStdMin;
+    let totalMax = totalStdMax;
+    let shipRub = stdShip;
+    let deadlineMode = "standard";
+    let meets = true;
+
+    if (allowedDays !== null && allowedDays !== undefined) {
+      if (totalStdMax <= allowedDays) {
+        meets = true;
+        deadlineMode = isExpress ? "express" : "standard";
+      } else if (allowExpress && !sameCity) {
+        const expMin = dispatchDays + Math.max(1, Math.round(roadKm / 2000) + 1);
+        const expMax = expMin + 1;
+        if (expMax <= allowedDays) {
+          totalMin = expMin;
+          totalMax = expMax;
+          shipRub = Math.round(950 + roadKm * 0.45 + weightKg * 160);
+          carrier = "СДЭК Авиа-экспресс";
+          deadlineMode = "express";
+          meets = true;
+        } else {
+          meets = false;
+          deadlineMode = "missed";
+        }
+      } else {
+        meets = false;
+        deadlineMode = "missed";
+      }
+    } else if (isExpress) {
+      deadlineMode = "express";
+    }
+
     const price = Number(item.price_rub || 0);
+    const totalRub = Math.round((price + shipRub) * 100) / 100;
+    const transitLabel = totalMin === totalMax ? `${totalMin} дн.` : `${totalMin}-${totalMax} дн.`;
+    const etaLabel = totalMin === 0 ? "Сегодня-завтра" : `через ${transitLabel}`;
+    const slackDays = (allowedDays !== null && allowedDays !== undefined) ? (allowedDays - totalMax) : null;
+    const distanceLabel = sameCity ? "В черте города" : `${roadKm} км`;
+    const originHubLabel = `${bestHub.name}${sameCity ? " (локальный склад)" : " -> " + destObj.name}`;
+    const quotes = [
+      {
+        name: carrier,
+        cost_rub: shipRub,
+        days_label: transitLabel,
+        note: sameCity ? "Доставка курьером или самовывоз со склада" : (deadlineMode === "express" ? "Ускоренная авиа-доставка" : "Расчетный тариф по маршруту"),
+      },
+    ];
+    if (!sameCity) {
+      quotes.push({
+        name: "Деловые Линии / ПЭК (авто)",
+        cost_rub: Math.round(480 + roadKm * 0.16 + weightKg * 28),
+        days_label: `${totalStdMin + 1}-${totalStdMax + 2} дн.`,
+        note: "Терминал-терминал для сборного груза",
+      });
+    }
+
     return {
-      origin_city: bestHub.name,
+      dest_id: destObj.id || "",
       dest_city: destObj.name,
+      dest_region: destObj.region || "",
+      origin_city: bestHub.name,
+      origin_hub_label: originHubLabel,
+      same_city: sameCity,
       distance_km: roadKm,
+      distance_label: distanceLabel,
+      weight_kg: weightKg,
+      cargo_class: cargoClass,
       carrier,
       shipping_rub: shipRub,
-      landed_price_rub: Math.round((price + shipRub) * 100) / 100,
+      total_rub: totalRub,
+      landed_price_rub: totalRub,
       transit_days_min: totalMin,
       transit_days_max: totalMax,
-      transit_label: totalMin === totalMax ? `${totalMin} дн.` : `${totalMin}-${totalMax} дн.`,
-      eta_label: totalMin === 0 ? "Сегодня-завтра" : `через ${totalMin}-${totalMax} дн.`,
+      transit_label: transitLabel,
+      eta_label: etaLabel,
       meets_deadline: meets,
-      deadline_mode: modeLabel,
-      quotes: [
-        { carrier, service: modeLabel, days_min: totalMin, days_max: totalMax, price_rub: shipRub },
-      ],
+      deadline_mode: deadlineMode,
+      slack_days: slackDays,
+      quotes,
     };
   }
 
@@ -316,6 +404,7 @@
       const dv = new DataView(lh.buffer);
       dv.setUint32(0, 0x04034b50, true);
       dv.setUint16(4, 20, true);
+      dv.setUint16(6, 0x0800, true);
       dv.setUint32(14, crc, true);
       dv.setUint32(18, dataBytes.length, true);
       dv.setUint32(22, dataBytes.length, true);
@@ -328,6 +417,7 @@
       cdv.setUint32(0, 0x02014b50, true);
       cdv.setUint16(4, 20, true);
       cdv.setUint16(6, 20, true);
+      cdv.setUint16(8, 0x0800, true);
       cdv.setUint32(16, crc, true);
       cdv.setUint32(20, dataBytes.length, true);
       cdv.setUint32(24, dataBytes.length, true);
@@ -362,52 +452,92 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
   }
 
   function buildStaticXlsxBytes(items) {
-    const headers = ["№", "Наименование", "OEM / Артикул", "Бренд", "Поставщик", "Кол-во", "Цена (руб.)", "Сумма (руб.)", "Ссылка"];
-    const rows = [headers];
-    (items || []).forEach((it, idx) => {
-      const qty = Math.max(1, Number(it.qty || 1));
-      const price = Number(it.price_rub || 0);
-      rows.push([
-        idx + 1,
-        it.title || "",
-        it.oem_part || it.sku || "",
-        it.brand || "",
-        (it.supplier && it.supplier.name) || it.supplier_name || "",
-        qty,
-        price,
-        Math.round(qty * price * 100) / 100,
-        it.product_url || "",
-      ]);
-    });
-    const colLetters = ["A", "B", "C", "D", "E", "F", "G", "H", "I"];
-    const rowsXml = rows.map((r, rIdx) => {
-      const cells = r.map((val, cIdx) => {
-        const ref = colLetters[cIdx] + (rIdx + 1);
-        if (typeof val === "number" && isFinite(val)) {
-          return `<c r="${ref}"><v>${val}</v></c>`;
-        }
-        return `<c r="${ref}" t="inlineStr"><is><t>${xmlEsc(val)}</t></is></c>`;
-      }).join("");
-      return `<row r="${rIdx + 1}">${cells}</row>`;
-    }).join("");
+    const list = Array.isArray(items) ? items : [];
+    const headers = [
+      ["A", "№"],
+      ["B", "ID позиции"],
+      ["C", "Наименование товара"],
+      ["D", "OEM / Партномер"],
+      ["E", "Артикул (SKU)"],
+      ["F", "Поставщик / Площадка"],
+      ["G", "ЭДО / Оплата"],
+      ["H", "Цена с НДС, ₽"],
+      ["I", "Кол-во, шт."],
+      ["J", "Сумма с НДС, ₽"],
+      ["K", "В т.ч. НДС 20%, ₽"],
+      ["L", "Прямая ссылка на сайт поставщика"],
+    ];
 
-    const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rowsXml}</sheetData></worksheet>`;
-    const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`;
+    let rowsXml = `<row r="1" ht="26" customHeight="1"><c r="A1" s="1" t="inlineStr"><is><t>СПЕЦИФИКАЦИЯ НА ЗАКУПКУ B2B / B2C - STORM PRINT RADAR</t></is></c></row><row r="2" ht="8" customHeight="1"/>`;
+    rowsXml += `<row r="3" ht="24" customHeight="1">` + headers.map(([col, lbl]) => `<c r="${col}3" s="2" t="inlineStr"><is><t>${xmlEsc(lbl)}</t></is></c>`).join("") + `</row>`;
+
+    let totalQty = 0;
+    let totalSum = 0;
+    let totalVat = 0;
+    const startRow = 4;
+
+    list.forEach((c, idx) => {
+      const r = startRow + idx;
+      const price = Number(Number(c.price_rub || 0).toFixed(2));
+      const qty = Math.max(1, parseInt(c.qty || 1, 10));
+      const sum = Number((price * qty).toFixed(2));
+      const vat = Number((sum * 20 / 120).toFixed(2));
+      const supName = c.supplier_name || (c.supplier && c.supplier.name) || "";
+      totalQty += qty;
+      totalSum = Number((totalSum + sum).toFixed(2));
+      totalVat = Number((totalVat + vat).toFixed(2));
+
+      rowsXml += `<row r="${r}" ht="21" customHeight="1">` +
+        `<c r="A${r}" t="n"><v>${idx + 1}</v></c>` +
+        `<c r="B${r}" t="inlineStr"><is><t>${xmlEsc(c.id || "")}</t></is></c>` +
+        `<c r="C${r}" t="inlineStr"><is><t>${xmlEsc(c.title || "")}</t></is></c>` +
+        `<c r="D${r}" t="inlineStr"><is><t>${xmlEsc(c.oem_part || "")}</t></is></c>` +
+        `<c r="E${r}" t="inlineStr"><is><t>${xmlEsc(c.sku || "")}</t></is></c>` +
+        `<c r="F${r}" t="inlineStr"><is><t>${xmlEsc(supName)}</t></is></c>` +
+        `<c r="G${r}" t="inlineStr"><is><t>${xmlEsc(c.edo || "")}</t></is></c>` +
+        `<c r="H${r}" s="3" t="n"><v>${price.toFixed(2)}</v></c>` +
+        `<c r="I${r}" t="n"><v>${qty}</v></c>` +
+        `<c r="J${r}" s="3" t="n"><f>ROUND(H${r}*I${r},2)</f><v>${sum.toFixed(2)}</v></c>` +
+        `<c r="K${r}" s="3" t="n"><f>ROUND(J${r}*20/120,2)</f><v>${vat.toFixed(2)}</v></c>` +
+        `<c r="L${r}" t="inlineStr"><is><t>${xmlEsc(c.product_url || "")}</t></is></c>` +
+        `</row>`;
+    });
+
+    const lastRow = Math.max(startRow, startRow + list.length - 1);
+    const sumRow = lastRow + 1;
+    rowsXml += `<row r="${sumRow}" ht="24" customHeight="1">` +
+      `<c r="A${sumRow}" s="2" t="inlineStr"><is><t>ИТОГО ПО СПЕЦИФИКАЦИИ (с НДС 20%):</t></is></c>` +
+      `<c r="I${sumRow}" s="2" t="n"><f>SUM(I${startRow}:I${lastRow})</f><v>${totalQty}</v></c>` +
+      `<c r="J${sumRow}" s="3" t="n"><f>SUM(J${startRow}:J${lastRow})</f><v>${totalSum.toFixed(2)}</v></c>` +
+      `<c r="K${sumRow}" s="3" t="n"><f>SUM(K${startRow}:K${lastRow})</f><v>${totalVat.toFixed(2)}</v></c>` +
+      `</row>`;
+
+    const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
     const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
-    const wbXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Спецификация" sheetId="1" r:id="rId1"/></sheets></workbook>`;
-    const wbRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`;
+    const wbXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Спецификация B2B" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+    const wbRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+    const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00\ &quot;₽&quot;"/></numFmts><fonts count="2"><font><sz val="10"/><name val="Segoe UI"/></font><font><b/><sz val="10"/><name val="Segoe UI"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>`;
+    const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="6" customWidth="1"/><col min="2" max="2" width="18" customWidth="1"/><col min="3" max="3" width="52" customWidth="1"/><col min="4" max="5" width="18" customWidth="1"/><col min="6" max="6" width="28" customWidth="1"/><col min="7" max="7" width="22" customWidth="1"/><col min="8" max="11" width="18" customWidth="1"/><col min="12" max="12" width="46" customWidth="1"/></cols><sheetData>${rowsXml}</sheetData></worksheet>`;
 
     return buildStoredZip([
       ["[Content_Types].xml", contentTypes],
       ["_rels/.rels", rels],
       ["xl/workbook.xml", wbXml],
       ["xl/_rels/workbook.xml.rels", wbRels],
+      ["xl/styles.xml", stylesXml],
       ["xl/worksheets/sheet1.xml", sheetXml],
     ]);
+  }
+
+  function buildStaticXlsxBlob(items) {
+    return new Blob([buildStaticXlsxBytes(items)], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
   }
 
   function buildStaticCsvBytes(items) {
@@ -564,19 +694,62 @@
         return true;
       });
 
-      if (destObj && allowedDays !== null) {
-        matched = matched.filter((it) => {
+      const logMap = {};
+      if (destObj) {
+        const filtered = [];
+        for (const it of matched) {
           const lg = calcLogistics(snap, it, destObj, allowedDays, allowExpress);
-          return !lg || lg.meets_deadline;
-        });
+          if (lg) {
+            logMap[it.id] = lg;
+            if (allowedDays !== null && !lg.meets_deadline) continue;
+          }
+          filtered.push(it);
+        }
+        matched = filtered;
       }
 
-      if (sort === "price_asc") {
+      const getTotal = (x) => (logMap[x.id] ? logMap[x.id].total_rub : Number(x.price_rub || 0));
+      if (sort === "landed_asc" && destObj) {
+        matched.sort((a, b) => getTotal(a) - getTotal(b));
+      } else if (sort === "landed_desc" && destObj) {
+        matched.sort((a, b) => getTotal(b) - getTotal(a));
+      } else if (sort === "price_asc") {
         matched.sort((a, b) => Number(a.price_rub || 0) - Number(b.price_rub || 0));
       } else if (sort === "price_desc") {
         matched.sort((a, b) => Number(b.price_rub || 0) - Number(a.price_rub || 0));
       } else if (sort === "delivery_asc") {
-        matched.sort((a, b) => Number((a.supplier && a.supplier.delivery_hours) || 72) - Number((b.supplier && b.supplier.delivery_hours) || 72));
+        if (destObj) {
+          matched.sort((a, b) => {
+            const la = logMap[a.id];
+            const lb = logMap[b.id];
+            const dMin = (la ? la.transit_days_min : 99) - (lb ? lb.transit_days_min : 99);
+            if (dMin !== 0) return dMin;
+            const dMax = (la ? la.transit_days_max : 99) - (lb ? lb.transit_days_max : 99);
+            if (dMax !== 0) return dMax;
+            return getTotal(a) - getTotal(b);
+          });
+        } else {
+          matched.sort((a, b) => Number((a.supplier && a.supplier.delivery_hours) || 72) - Number((b.supplier && b.supplier.delivery_hours) || 72));
+        }
+      } else if (sort === "payment_desc") {
+        matched.sort((a, b) => Number(b.payment_score || (b.supplier && b.supplier.payment_score) || 0) - Number(a.payment_score || (a.supplier && a.supplier.payment_score) || 0));
+      } else if (sort === "card_pay") {
+        matched.sort((a, b) => {
+          const ca = (a.has_card_payment !== false && (!a.supplier || a.supplier.card_payment !== false)) ? 0 : 1;
+          const cb = (b.has_card_payment !== false && (!b.supplier || b.supplier.card_payment !== false)) ? 0 : 1;
+          if (ca !== cb) return ca - cb;
+          const sa = (Number(a.stock_qty || 0) > 0 ? 0 : 1) - (Number(b.stock_qty || 0) > 0 ? 0 : 1);
+          if (sa !== 0) return sa;
+          return Number(a.price_rub || 0) - Number(b.price_rub || 0);
+        });
+      } else if (sort === "stock_desc") {
+        matched.sort((a, b) => {
+          const ea = (b.stock_exact ? 1 : 0) - (a.stock_exact ? 1 : 0);
+          if (ea !== 0) return ea;
+          const qa = Number(b.stock_qty || 0) - Number(a.stock_qty || 0);
+          if (qa !== 0) return qa;
+          return (b.in_stock ? 1 : 0) - (a.in_stock ? 1 : 0);
+        });
       } else if (sort === "rating_desc") {
         matched.sort((a, b) => Number((b.supplier && b.supplier.rating) || 0) - Number((a.supplier && a.supplier.rating) || 0));
       } else {
@@ -585,7 +758,13 @@
           if (sa !== 0) return sa;
           const ia = (a.external_image_url ? 0 : 1) - (b.external_image_url ? 0 : 1);
           if (ia !== 0) return ia;
-          return Number((b.supplier && b.supplier.payment_score) || 0) - Number((a.supplier && a.supplier.payment_score) || 0);
+          if (destObj) {
+            const ta = (logMap[a.id] ? logMap[a.id].transit_days_min : 5) - (logMap[b.id] ? logMap[b.id].transit_days_min : 5);
+            if (ta !== 0) return ta;
+          }
+          const pa = Math.round(Number(b.payment_score || (b.supplier && b.supplier.payment_score) || 0) * 10) - Math.round(Number(a.payment_score || (a.supplier && a.supplier.payment_score) || 0) * 10);
+          if (pa !== 0) return pa;
+          return getTotal(a) - getTotal(b);
         });
       }
 
@@ -593,7 +772,7 @@
       const totalPages = Math.max(1, Math.ceil(filteredCount / perPage));
       const slice = matched.slice((page - 1) * perPage, page * perPage);
       const pageItems = destObj
-        ? slice.map((it) => Object.assign({}, it, { logistics: calcLogistics(snap, it, destObj, allowedDays, allowExpress) }))
+        ? slice.map((it) => Object.assign({}, it, { logistics: logMap[it.id] || calcLogistics(snap, it, destObj, allowedDays, allowExpress) }))
         : slice;
 
       const catCounts = { computers_laptops: 0, pc_components: 0, printing_tech: 0, consumables: 0, parts_zip: 0 };
@@ -676,15 +855,30 @@
         }
       }
       offers.sort((a, b) => Number(a.price_rub || 0) - Number(b.price_rub || 0));
+      let enrichedTarget = target;
       if (destObj) {
-        offers = offers.map((o) => Object.assign({}, o, { logistics: calcLogistics(snap, o, destObj, allowedDays, allowExpress) }));
+        if (target) {
+          enrichedTarget = Object.assign({}, target, { logistics: calcLogistics(snap, target, destObj, allowedDays, allowExpress) });
+        }
+        offers = offers
+          .map((o) => Object.assign({}, o, { logistics: calcLogistics(snap, o, destObj, allowedDays, allowExpress) }))
+          .filter((o) => allowedDays === null || !o.logistics || o.logistics.meets_deadline);
+        offers.sort((a, b) => {
+          const sa = (a.in_stock !== false ? 0 : 1) - (b.in_stock !== false ? 0 : 1);
+          if (sa !== 0) return sa;
+          const ta = a.logistics ? a.logistics.total_rub : Number(a.price_rub || 0);
+          const tb = b.logistics ? b.logistics.total_rub : Number(b.price_rub || 0);
+          return ta - tb;
+        });
       }
       const prices = offers.map((o) => Number(o.price_rub || 0)).filter((p) => p > 0);
       return makeJsonResponse({
         ok: true,
         oem: sp.get("oem") || (target && target.oem_part) || "",
-        target,
+        target: enrichedTarget,
+        item: enrichedTarget,
         offers,
+        items: offers,
         count: offers.length,
         min_price_rub: prices.length ? Math.min(...prices) : 0,
         max_price_rub: prices.length ? Math.max(...prices) : 0,
@@ -763,8 +957,10 @@
     if (path === "/api/auth/me") {
       const alertsEnriched = ws.alerts.map((a) => {
         const cur = snap.itemsById[a.item_id];
-        const curP = cur ? Number(cur.price_rub || 0) : Number(a.current_price_rub || 0);
+        const fallbackP = a.last_seen_price !== undefined ? a.last_seen_price : a.current_price_rub;
+        const curP = cur ? Number(cur.price_rub || 0) : Number(fallbackP || 0);
         return Object.assign({}, a, {
+          last_seen_price: curP,
           current_price_rub: curP,
           triggered: curP > 0 && curP <= Number(a.target_price_rub || 0),
         });
@@ -774,7 +970,7 @@
         authenticated: Boolean(activeUser),
         allow_register: true,
         static_mode: true,
-        user: activeUser,
+        user: activeUser ? Object.assign({ preferred_theme: "LANTA" }, activeUser) : null,
         favorites: ws.favorites,
         alerts: alertsEnriched,
         triggered_alerts_count: alertsEnriched.filter((a) => a.triggered).length,
@@ -797,6 +993,7 @@
         company_name: String(body.company_name || ""),
         company_inn: String(body.company_inn || ""),
         default_city: String(body.default_city || "Москва"),
+        preferred_theme: String(body.preferred_theme || "LANTA"),
         _pass_len: pass.length,
       };
       ws.users.push(user);
@@ -826,6 +1023,8 @@
       if (body.company_name !== undefined) activeUser.company_name = String(body.company_name);
       if (body.company_inn !== undefined) activeUser.company_inn = String(body.company_inn);
       if (body.default_city !== undefined) activeUser.default_city = String(body.default_city);
+      if (body.preferred_theme !== undefined) activeUser.preferred_theme = String(body.preferred_theme || "LANTA");
+      if (body.vat_only !== undefined) activeUser.vat_only = Boolean(body.vat_only);
       saveLocalWs(ws);
       return makeJsonResponse({ ok: true, user: activeUser });
     }
@@ -841,23 +1040,36 @@
         isFav = true;
       }
       saveLocalWs(ws);
-      return makeJsonResponse({ ok: true, item_id: id, is_favorite: isFav, count: ws.favorites.length });
+      return makeJsonResponse({
+        ok: true,
+        item_id: id,
+        favorited: isFav,
+        favorites: ws.favorites.slice(),
+        is_favorite: isFav,
+        count: ws.favorites.length,
+      });
     }
 
     if (path === "/api/alerts/create" && method === "POST") {
       const target = Number(body.target_price_rub || 0);
       if (!target || target <= 0) return makeJsonResponse({ ok: false, message: "Укажите целевую цену больше 0" }, 400);
+      const curItem = snap.itemsById[String(body.item_id || "")];
+      const curPrice = curItem ? Number(curItem.price_rub || 0) : Number(body.current_price_rub || body.last_seen_price || 0);
+      const trig = curPrice > 0 && curPrice <= target;
+      const alertId = ws.nextId++;
       ws.alerts.unshift({
-        id: ws.nextId++,
+        id: alertId,
         item_id: String(body.item_id || ""),
         oem_part: String(body.oem_part || ""),
         title: String(body.title || ""),
         target_price_rub: target,
-        current_price_rub: Number(body.current_price_rub || 0),
+        last_seen_price: curPrice,
+        current_price_rub: curPrice,
+        triggered: trig,
         created_at: new Date().toISOString(),
       });
       saveLocalWs(ws);
-      return makeJsonResponse({ ok: true });
+      return makeJsonResponse({ ok: true, id: alertId, triggered: trig, last_seen_price: curPrice, current_price_rub: curPrice });
     }
 
     if (path === "/api/alerts/delete" && method === "POST") {
@@ -971,7 +1183,7 @@
       const cnt = snapshotData ? snapshotData.items.length.toLocaleString("ru-RU") : "...";
       if (lbl) lbl.textContent = "Сервер API";
       btn.classList.remove("header-api-online");
-      btn.title = `Режим GitHub Pages (снапшот от ${dt}, ${cnt} позиций из 112 источников РФ). Нажмите, чтобы подключить живой сервер API.`;
+      btn.title = `Режим GitHub Pages (снапшот от ${dt}, ${cnt} позиций из 109 источников РФ). Нажмите, чтобы подключить живой сервер API.`;
     } else {
       if (lbl) lbl.textContent = "API онлайн";
       btn.classList.add("header-api-online");
@@ -1020,6 +1232,8 @@
     isRemoteApi: () => mode === "remote_api",
     getApiBase: () => apiBase,
     getSnapshotInfo: () => snapshotData,
+    buildXlsxBytes: buildStaticXlsxBytes,
+    buildXlsxBlob: buildStaticXlsxBlob,
     testBackendUrl,
     connectBackendUrl,
     disconnectBackend,

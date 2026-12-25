@@ -19,12 +19,14 @@ import json
 import re
 import urllib.parse
 import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape as xml_escape
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Tuple
 
 import requests
 
-from core.ratelimit import is_safe_public_url
+from core.config import VERIFY_SSL
+from core.ratelimit import safe_fetch_with_redirects
 from scraper.feed_connector import parse_feed_payload
 from scraper.http_client import SHARED_SESSION, decode_response_text
 
@@ -212,15 +214,13 @@ def _fetch_authenticated_feed(supplier: Dict[str, Any], creds: Dict[str, Any]) -
     url = (creds.get("feed_url") or "").strip()
     if not url:
         return [], ""
-    if not is_safe_public_url(url):
-        return [], "URL фида заблокирован политикой безопасности (приватный или локальный адрес)"
 
     login = (creds.get("login") or "").strip()
     password = (creds.get("password") or "").strip()
     api_key = (creds.get("api_key") or "").strip()
     client_id = (creds.get("client_id") or "").strip()
 
-    headers = {"User-Agent": "STORM-PRINT-RADAR-B2B/2.3.0", "Accept": "application/json, application/xml, text/xml, text/csv, */*"}
+    headers = {"User-Agent": "STORM-PRINT-RADAR-B2B/2.4.0", "Accept": "application/json, application/xml, text/xml, text/csv, */*"}
     if api_key:
         headers["Authorization"] = api_key if api_key.lower().startswith(("bearer ", "basic ", "oauth ")) else f"Bearer {api_key}"
         headers["Api-Key"] = api_key
@@ -229,12 +229,23 @@ def _fetch_authenticated_feed(supplier: Dict[str, Any], creds: Dict[str, Any]) -
         headers["Client-Id"] = client_id
     auth = (login, password) if (login and password and not api_key) else None
 
-    r = SHARED_SESSION.get(url, headers=headers, auth=auth, timeout=(6.0, 20.0), verify=False)
+    try:
+        r = safe_fetch_with_redirects(
+            SHARED_SESSION,
+            "GET",
+            url,
+            headers=headers,
+            auth=auth,
+            timeout=(6.0, 20.0),
+            verify=VERIFY_SSL,
+        )
+    except ValueError as exc:
+        return [], str(exc)
     if r.status_code in (401, 403):
         return [], f"Ошибка авторизации (HTTP {r.status_code}) - проверьте логин, пароль или API-ключ"
     r.raise_for_status()
     txt = decode_response_text(r)
-    fname = urllib.parse.urlsplit(url).path.split("/")[-1] or "feed.xml"
+    fname = urllib.parse.urlsplit(r.url or url).path.split("/")[-1] or "feed.xml"
     items = parse_feed_payload(txt, supplier, fname)
     if not items:
         return [], "Файл получен, но не найдено ни одной позиции с ценой > 0"
@@ -248,7 +259,7 @@ def _sync_ocs(supplier: Dict[str, Any], creds: Dict[str, Any]) -> Tuple[List[Dic
     headers = {"X-API-Key": api_key, "Accept": "application/json"}
     r = SHARED_SESSION.get(
         "https://connector.b2b.ocs.ru/api/v2/catalog/categories",
-        headers=headers, timeout=(6.0, 14.0), verify=False,
+        headers=headers, timeout=(6.0, 14.0), verify=VERIFY_SSL,
     )
     if r.status_code in (401, 403):
         return [], f"OCS отклонил X-API-Key (HTTP {r.status_code})"
@@ -271,7 +282,7 @@ def _sync_ocs(supplier: Dict[str, Any], creds: Dict[str, Any]) -> Tuple[List[Dic
     target_cats = ",".join(cat_codes[:6]) if cat_codes else "01"
     r2 = SHARED_SESSION.get(
         f"https://connector.b2b.ocs.ru/api/v2/catalog/categories/{urllib.parse.quote(target_cats)}/products?shipmentcity=Москва&includemissing=false",
-        headers=headers, timeout=(6.0, 18.0), verify=False,
+        headers=headers, timeout=(6.0, 18.0), verify=VERIFY_SSL,
     )
     if r2.status_code != 200:
         return [], f"OCS каталог вернул HTTP {r2.status_code}"
@@ -307,7 +318,7 @@ def _sync_samsonopt(supplier: Dict[str, Any], creds: Dict[str, Any]) -> Tuple[Li
         return [], "Для Самсон-Опт требуется api_key"
     r = SHARED_SESSION.get(
         f"https://api.samsonopt.ru/v1/sku/?api_key={urllib.parse.quote(api_key)}&pagination_count=150",
-        headers={"Accept": "application/json"}, timeout=(6.0, 16.0), verify=False,
+        headers={"Accept": "application/json"}, timeout=(6.0, 16.0), verify=VERIFY_SSL,
     )
     if r.status_code in (401, 403):
         return [], f"Самсон-Опт отклонил api_key (HTTP {r.status_code})"
@@ -351,7 +362,7 @@ def _sync_etm(supplier: Dict[str, Any], creds: Dict[str, Any]) -> Tuple[List[Dic
         params={"log": login, "pwd": password},
         headers={"Accept": "application/json"},
         timeout=(6.0, 14.0),
-        verify=False,
+        verify=VERIFY_SSL,
     )
     if r.status_code in (401, 403):
         return [], f"ЭТМ iPRO отклонил логин/пароль (HTTP {r.status_code})"
@@ -365,7 +376,7 @@ def _sync_etm(supplier: Dict[str, Any], creds: Dict[str, Any]) -> Tuple[List[Dic
         params={"session-id": sid_tok, "search": "картридж", "rows": 80},
         headers={"Accept": "application/json"},
         timeout=(6.0, 15.0),
-        verify=False,
+        verify=VERIFY_SSL,
     )
     if r2.status_code != 200:
         return [], f"ЭТМ iPRO поиск вернул HTTP {r2.status_code}"
@@ -406,7 +417,7 @@ def _sync_merlion(supplier: Dict[str, Any], creds: Dict[str, Any]) -> Tuple[List
         auth=(login, password),
         headers={"Content-Type": "text/xml; charset=utf-8", "SOAPAction": "getItems"},
         timeout=(6.0, 18.0),
-        verify=False,
+        verify=VERIFY_SSL,
     )
     if r.status_code in (401, 403):
         return [], f"Merlion API отклонил логин/пароль (HTTP {r.status_code})"
@@ -427,7 +438,7 @@ def _sync_marvel(supplier: Dict[str, Any], creds: Dict[str, Any]) -> Tuple[List[
         "https://b2b.marvel.ru/Api/GetFullStock",
         params={"user": login, "password": password, "secretKey": creds.get("api_key") or "", "responseFormat": "1"},
         timeout=(6.0, 20.0),
-        verify=False,
+        verify=VERIFY_SSL,
     )
     if r.status_code in (401, 403):
         return [], f"Marvel B2B API отклонил учетные данные (HTTP {r.status_code})"
@@ -447,7 +458,7 @@ def _sync_treolan(supplier: Dict[str, Any], creds: Dict[str, Any]) -> Tuple[List
     soap_body = (
         '<?xml version="1.0" encoding="utf-8"?>'
         '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:tre="http://api.treolan.ru/">'
-        f'<soap:Body><tre:GenCatalog><login>{login}</login><password>{password}</password><category></category><vendorid>0</vendorid><keywords></keywords><criterion>1</criterion><inArticul>0</inArticul><inName>1</inName><inMark>0</inMark><showNc>0</showNc><freeNom>0</freeNom></tre:GenCatalog></soap:Body>'
+        f'<soap:Body><tre:GenCatalog><login>{xml_escape(login)}</login><password>{xml_escape(password)}</password><category></category><vendorid>0</vendorid><keywords></keywords><criterion>1</criterion><inArticul>0</inArticul><inName>1</inName><inMark>0</inMark><showNc>0</showNc><freeNom>0</freeNom></tre:GenCatalog></soap:Body>'
         '</soap:Envelope>'
     )
     r = SHARED_SESSION.post(
@@ -455,7 +466,7 @@ def _sync_treolan(supplier: Dict[str, Any], creds: Dict[str, Any]) -> Tuple[List
         data=soap_body.encode("utf-8"),
         headers={"Content-Type": "text/xml; charset=utf-8", "SOAPAction": '"http://api.treolan.ru/GenCatalog"'},
         timeout=(6.0, 20.0),
-        verify=False,
+        verify=VERIFY_SSL,
     )
     if r.status_code in (401, 403):
         return [], f"Treolan API отклонил логин/пароль (HTTP {r.status_code})"
@@ -473,7 +484,7 @@ def _sync_netlab(supplier: Dict[str, Any], creds: Dict[str, Any]) -> Tuple[List[
         "https://services.netlab.ru/rest/authentication/token.json",
         params={"username": login, "password": password},
         timeout=(6.0, 14.0),
-        verify=False,
+        verify=VERIFY_SSL,
     )
     if r.status_code in (401, 403):
         return [], f"NetLab API отклонил логин/пароль (HTTP {r.status_code})"
@@ -485,7 +496,7 @@ def _sync_netlab(supplier: Dict[str, Any], creds: Dict[str, Any]) -> Tuple[List[
         "https://services.netlab.ru/rest/catalogsZip/list.json",
         headers={"Authorization": f"Bearer {tok}"},
         timeout=(6.0, 16.0),
-        verify=False,
+        verify=VERIFY_SSL,
     )
     r2.raise_for_status()
     items = parse_feed_payload(decode_response_text(r2), supplier, "netlab.json")
@@ -502,7 +513,7 @@ def _sync_ozon(supplier: Dict[str, Any], creds: Dict[str, Any]) -> Tuple[List[Di
         headers={"Client-Id": client_id, "Api-Key": api_key, "Content-Type": "application/json"},
         json={"filter": {"visibility": "ALL"}, "last_id": "", "limit": 200},
         timeout=(6.0, 16.0),
-        verify=False,
+        verify=VERIFY_SSL,
     )
     if r.status_code in (401, 403):
         return [], f"Ozon API отклонил Client-Id / Api-Key (HTTP {r.status_code})"
@@ -537,7 +548,7 @@ def _sync_wildberries(supplier: Dict[str, Any], creds: Dict[str, Any]) -> Tuple[
         "https://discounts-prices-api.wildberries.ru/api/v2/list/goods/filter?limit=250",
         headers={"Authorization": api_key, "Accept": "application/json"},
         timeout=(6.0, 16.0),
-        verify=False,
+        verify=VERIFY_SSL,
     )
     if r.status_code in (401, 403):
         return [], f"Wildberries API отклонил токен (HTTP {r.status_code})"
@@ -573,7 +584,7 @@ def _sync_yandex_market(supplier: Dict[str, Any], creds: Dict[str, Any]) -> Tupl
         headers={"Api-Key": api_key, "Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         json={"limit": 150},
         timeout=(6.0, 16.0),
-        verify=False,
+        verify=VERIFY_SSL,
     )
     if r.status_code in (401, 403):
         return [], f"Яндекс Маркет API отклонил ключ (HTTP {r.status_code})"

@@ -31,6 +31,33 @@ jobs:
           node --check static/net_adapter.js
           node --check static/app.js
           node --check static/features.js
+          node --check docs/net_adapter.js
+          node --check docs/app.js
+          node --check docs/features.js
+
+      - name: Verify static and docs frontend parity
+        run: |
+          python - << 'EOF'
+          import hashlib, pathlib, sys
+          sdir = pathlib.Path("static")
+          ddir = pathlib.Path("docs")
+          diffs = []
+          for sf in sorted(sdir.rglob("*")):
+              if not sf.is_file():
+                  continue
+              rel = sf.relative_to(sdir)
+              df = ddir / rel
+              if not df.is_file():
+                  diffs.append(f"MISSING in docs: {rel}")
+              elif hashlib.sha256(sf.read_bytes()).digest() != hashlib.sha256(df.read_bytes()).digest():
+                  diffs.append(f"DIFF: {rel}")
+          if diffs:
+              print("STATIC/DOCS PARITY ERROR:")
+              for d in diffs:
+                  print(" ", d)
+              sys.exit(1)
+          print("static/ and docs/ frontend parity OK.")
+          EOF
 
       - name: Secret and leak check
         run: |

@@ -1,4 +1,4 @@
-/* STORM PRINT RADAR 2.0.1 - UI v2 Layout, Polish, Profiles, Sparklines & Source Telemetry */
+/* STORM PRINT RADAR 2.4.0 - UI v2 Layout, Polish, Profiles, Sparklines & Source Telemetry */
 
 /* ---- 1. Balanced Two-Zone Header (Eliminates Orphan Wrapping) ---- */
 .storm-header.storm-header-v2 {
@@ -496,7 +496,7 @@ select.storm-select {
 :root[data-storm-theme="DAY"] .storm-input:focus,
 :root[data-storm-theme="DAY"] .storm-select:focus {
   border-color: var(--storm-accent);
-  box-shadow: 0 0 0 3px rgba(109, 40, 217, 0.14);
+  box-shadow: 0 0 0 3px rgba(26, 111, 181, 0.14);
 }
 
 :root[data-storm-theme="DAY"] .sources-tab-btn {
@@ -506,7 +506,7 @@ select.storm-select {
 }
 
 :root[data-storm-theme="DAY"] .sources-tab-btn:hover {
-  background: #F5F3FF;
+  background: #EBF4FC;
   border-color: var(--storm-accent);
 }
 
@@ -554,7 +554,7 @@ select.storm-select {
   line-height: 1.4;
 }
 [data-storm-theme="DAY"] .storm-net-banner {
-  background: #F5F3FF;
-  border-color: #C4B5FD;
-  color: #1E1B4B;
+  background: #EBF4FC;
+  border-color: #BFDBFE;
+  color: #0F2F4F;
 }

@@ -25,7 +25,7 @@ def _load_dotenv(env_path: str) -> None:
 
 
 APP_NAME = "STORM PRINT RADAR"
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.4.0"
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 _load_dotenv(os.path.join(BASE_DIR, ".env"))
@@ -51,6 +51,10 @@ CORS_ORIGINS: List[str] = [x.strip().rstrip("/") for x in _raw_cors.split(",") i
 TRUST_PROXY = os.environ.get("RADAR_TRUST_PROXY", "1").strip().lower() not in ("0", "false", "no")
 SECURE_COOKIES = os.environ.get("RADAR_SECURE_COOKIES", "auto").strip().lower()
 ALLOW_REGISTER = os.environ.get("RADAR_ALLOW_REGISTER", "1").strip().lower() not in ("0", "false", "no")
+ADMIN_TOKEN = os.environ.get("RADAR_ADMIN_TOKEN", "").strip()
+REQUIRE_AUTH_PUBLIC = os.environ.get("RADAR_REQUIRE_AUTH_PUBLIC", "1").strip().lower() not in ("0", "false", "no")
+VERIFY_SSL = os.environ.get("RADAR_VERIFY_SSL", "1").strip().lower() not in ("0", "false", "no")
+SCRAPER_SSL_FALLBACK = os.environ.get("RADAR_SCRAPER_SSL_FALLBACK", "1").strip().lower() not in ("0", "false", "no")
 
 # Rate limits for public deployment (per client IP)
 RATE_LIMIT_AUTH_MAX = max(5, int(os.environ.get("RADAR_RATE_LIMIT_AUTH", "25")))

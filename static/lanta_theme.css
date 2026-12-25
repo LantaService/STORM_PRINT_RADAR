@@ -1,5 +1,5 @@
 /* ==========================================================================
-   STORM PRINT RADAR 2.2.0 - LANTASERVICE UNIFIED DESIGN SYSTEM
+   STORM PRINT RADAR 2.4.0 - LANTASERVICE UNIFIED DESIGN SYSTEM
    Signature IntraService Mobile & Manager Portal aesthetic adapted across ALL 10 themes:
    LANTA (default), DAY, STORM, MIDNIGHT, OCEAN, DARK, NIGHT, EMERALD, CRIMSON, CYBERPUNK
    ========================================================================== */
@@ -1425,7 +1425,7 @@ body::after {
 
 
 /* --------------------------------------------------------------------------
-   8. STICKY COMPACT TOP DOCK (PINNED HEADER + COMPACT FILTERS, 2.2.1)
+   8. STICKY COMPACT TOP DOCK (PINNED HEADER + COMPACT FILTERS, 2.4.0)
    -------------------------------------------------------------------------- */
 
 .app-wrapper {
@@ -1732,4 +1732,22 @@ body::after {
     top: 0;
     z-index: 45;
   }
+}
+
+/* Accessible keyboard focus rings across all interactive controls */
+.storm-btn:focus-visible,
+.cat-tab-btn:focus-visible,
+.subcat-pill:focus-visible,
+.toggle-chip:focus-visible,
+.sources-tab-btn:focus-visible,
+.modal-close-btn:focus-visible,
+.fav-star-btn:focus-visible,
+.copy-pill:focus-visible,
+.storm-input:focus-visible,
+.storm-select:focus-visible,
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--storm-accent, #1A6FB5) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 3px rgba(26, 111, 181, 0.22) !important;
 }

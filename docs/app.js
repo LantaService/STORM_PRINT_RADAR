@@ -1,7 +1,7 @@
 /**
- * STORM PRINT RADAR 2.0.0 - Application Core
+ * STORM PRINT RADAR 2.4.0 - Application Core
  * STRICT MANDATES: ZERO TRUNCATION, ZERO EMOJIS, 100% EXPLICIT GPU MOTION, WCAG AA CONTRAST
- * SQLITE WAL BACKEND | 112 RF SOURCES | MULTI-USER PROFILES & LIVE TELEMETRY
+ * SQLITE WAL BACKEND | 109 RF SOURCES | MULTI-USER PROFILES & LIVE TELEMETRY
  */
 
 (function () {
@@ -130,13 +130,22 @@
   }
 
   function escapeHtml(str) {
-    if (!str) return "";
+    if (str === null || str === undefined || str === "") return "";
     return String(str)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#039;");
+  }
+
+  function safeHttpUrl(raw, allowApiRelative = true) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if (/^https?:\/\//i.test(s)) return s;
+    if (allowApiRelative && s.startsWith("/api/")) return s;
+    if (allowApiRelative && s.startsWith("data:image/svg+xml")) return s;
+    return "";
   }
 
   function resolveDirectProductUrl(item) {
@@ -675,14 +684,14 @@
             <span class="supplier-dossier-legal">${escapeHtml(sup.legal_name || "")} · ИНН ${escapeHtml(sup.inn || "-")} · г. ${escapeHtml(sup.city || "Москва")}</span>
           </div>
           <div class="supplier-dossier-actions">
-            <a href="${escapeHtml(searchUrl)}" target="_blank" rel="noopener noreferrer" class="storm-btn storm-btn-supplier-link storm-btn-sm">
+            ${safeHttpUrl(searchUrl, false) ? `<a href="${escapeHtml(safeHttpUrl(searchUrl, false))}" target="_blank" rel="noopener noreferrer" class="storm-btn storm-btn-supplier-link storm-btn-sm">
               ${getSvg("external", 13)}
               <span>Открыть поиск на сайте площадки</span>
-            </a>
-            <button class="storm-btn storm-btn-secondary storm-btn-sm" onclick="window.stormApp.openFeedsModalForSupplier('${escapeHtml(sup.id)}')">
+            </a>` : ""}
+            <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" data-action="open-feeds" data-supplier-id="${escapeHtml(sup.id)}">
               <span>Импорт прайса XML/CSV/XLSX</span>
             </button>
-            <button class="storm-btn storm-btn-outline storm-btn-sm" onclick="window.stormApp.selectSupplierFromModal('all')">
+            <button type="button" class="storm-btn storm-btn-outline storm-btn-sm" data-action="select-supplier" data-supplier-id="all">
               <span>Показать все склады РФ</span>
             </button>
           </div>
@@ -730,7 +739,6 @@
 
         const bannerHtml = renderActiveSupplierBanner();
         grid.innerHTML = bannerHtml + state.items.map(createCardHtml).join("");
-        attachCardListeners(grid);
       }
     }
   }
@@ -751,7 +759,6 @@
         newItems.map(createCardHtml).join("")
       );
       grid.appendChild(fragment);
-      attachCardListeners(grid);
     }
 
     updateStatsSummaryBar();
@@ -873,14 +880,14 @@
     // ZERO SLICING: Wholesale prices
     const wholesaleRow = item.wholesale_tier
       ? `<div class="price-wholesale">${escapeHtml(item.wholesale_tier)}</div>`
-      : (item.wholesale_price_rub ? `<div class="price-wholesale">Опт от ${item.wholesale_min_qty || 3} шт.: ${formatPrice(item.wholesale_price_rub)}</div>` : "");
+      : (item.wholesale_price_rub ? `<div class="price-wholesale">Опт от ${escapeHtml(item.wholesale_min_qty || 3)} шт.: ${formatPrice(item.wholesale_price_rub)}</div>` : "");
 
     // Honest per-site Stock details (exact piece count ONLY when website publishes it)
     const itemInStock = isItemInStock(item);
     const stockText = escapeHtml(formatStockDisplay(item, false));
 
     return `
-      <article class="product-card" data-item-id="${item.id}">
+      <article class="product-card" data-item-id="${escapeHtml(item.id)}">
         <!-- Top Badges -->
         <div class="card-header-row">
           <div class="card-badges-left">
@@ -891,29 +898,29 @@
           </div>
           <div style="display:flex; align-items:center; gap:6px;">
             <span class="brand-pill copy-pill">${escapeHtml(item.brand || "ЗИП")}</span>
-            <button type="button" class="fav-star-btn ${(window.stormFeatures && window.stormFeatures.isFavorite(item.id)) ? 'is-fav' : ''}" data-fav-id="${escapeHtml(item.id)}" onclick="window.stormFeatures && window.stormFeatures.toggleFavorite('${escapeHtml(item.id)}', event)" title="Добавить в избранное">
+            <button type="button" class="fav-star-btn ${(window.stormFeatures && window.stormFeatures.isFavorite(item.id)) ? 'is-fav' : ''}" data-fav-id="${escapeHtml(item.id)}" data-action="toggle-fav" data-item-id="${escapeHtml(item.id)}" title="Добавить в избранное">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
             </button>
           </div>
         </div>
 
         <!-- Contain Image -->
-        <div class="card-image-box" onclick="window.stormApp.openDetailModal('${item.id}')">
-          <img src="${imgSrc}" data-proxy="${escapeHtml(proxyUrl)}" data-svg="${svgThumbUrl}" alt="${escapeHtml(item.title)}" loading="lazy" onerror="window.stormApp.handleImgError(this)">
+        <div class="card-image-box" data-action="open-detail" data-item-id="${escapeHtml(item.id)}">
+          <img src="${escapeHtml(safeHttpUrl(imgSrc))}" data-proxy="${escapeHtml(safeHttpUrl(proxyUrl))}" data-svg="${escapeHtml(safeHttpUrl(svgThumbUrl))}" alt="${escapeHtml(item.title)}" loading="lazy" onerror="window.stormApp.handleImgError(this)">
         </div>
 
         <!-- Full Title (Zero Truncation) -->
-        <h3 class="product-title no-truncate" onclick="window.stormApp.openDetailModal('${item.id}')">
+        <h3 class="product-title no-truncate" data-action="open-detail" data-item-id="${escapeHtml(item.id)}">
           ${escapeHtml(item.title)}
         </h3>
 
         <!-- Copyable Article & SKU Row -->
         <div class="card-articles-row">
-          <button class="copy-pill" onclick="window.stormApp.copyText('${escapeHtml(item.oem_part)}', 'OEM')" title="Нажмите, чтобы скопировать OEM">
+          <button type="button" class="copy-pill" data-action="copy-text" data-copy-val="${escapeHtml(item.oem_part || "")}" data-copy-label="OEM" title="Нажмите, чтобы скопировать OEM">
             ${getSvg("copy", 12)}
             <span>OEM: <strong class="oem-part-val">${escapeHtml(item.oem_part || "-")}</strong></span>
           </button>
-          <button class="copy-pill" onclick="window.stormApp.copyText('${escapeHtml(item.sku)}', 'Артикул')" title="Нажмите, чтобы скопировать артикул">
+          <button type="button" class="copy-pill" data-action="copy-text" data-copy-val="${escapeHtml(item.sku || "")}" data-copy-label="Артикул" title="Нажмите, чтобы скопировать артикул">
             ${getSvg("copy", 12)}
             <span>Арт.: <strong class="sku-val">${escapeHtml(item.sku || "-")}</strong></span>
           </button>
@@ -957,7 +964,7 @@
             </div>
             <div class="logistics-item">
               <span class="logistics-label">${getSvg("shield", 13)}<span>Условия оплаты:</span></span>
-              <span class="logistics-val">${paymentChips} (<span class="payment-score-pill">${item.payment_score || 9.5}/10</span>)</span>
+              <span class="logistics-val">${paymentChips} (<span class="payment-score-pill">${escapeHtml(item.payment_score || 9.5)}/10</span>)</span>
             </div>
           </div>
 
@@ -967,7 +974,7 @@
                 <span>${escapeHtml(item.supplier ? item.supplier.name : "Федеральный склад")}</span>
                 ${getSvg("external", 11)}
               </a>
-              <span class="supplier-rating tabular-nums">Рейтинг: ${item.supplier && item.supplier.rating ? item.supplier.rating : "4.9"}</span>
+              <span class="supplier-rating tabular-nums">Рейтинг: ${escapeHtml(item.supplier && item.supplier.rating ? item.supplier.rating : "4.9")}</span>
             </div>
             <div class="supplier-contacts-line">
               <a class="contact-link supplier-phone tabular-nums" href="tel:${escapeHtml((item.supplier && item.supplier.phone ? item.supplier.phone : '+74951000000').replace(/[^+0-9]/g, ''))}">
@@ -989,11 +996,11 @@
           ${renderConsumerMarketplacesRow(item)}
 
           <div class="card-bottom-actions">
-            <button class="storm-btn storm-btn-outline" onclick="window.stormApp.openDetailModal('${item.id}')" title="Сравнить цены и характеристики по OEM">
+            <button type="button" class="storm-btn storm-btn-outline" data-action="open-detail" data-item-id="${escapeHtml(item.id)}" title="Сравнить цены и характеристики по OEM">
               ${getSvg("compare", 13)}
               <span>Сравнить</span>
             </button>
-            <button class="storm-btn storm-btn-primary" onclick="window.stormApp.addToCart('${item.id}')" title="Добавить в спецификацию">
+            <button type="button" class="storm-btn storm-btn-primary" data-action="add-cart" data-item-id="${escapeHtml(item.id)}" title="Добавить в спецификацию">
               ${getSvg("cart", 13)}
               <span>В заявку</span>
             </button>
@@ -1014,11 +1021,11 @@
       <tr>
         <td>
           <div class="table-thumb">
-            <img src="${imgSrc}" data-proxy="${escapeHtml(proxyUrl)}" data-svg="${svgThumbUrl}" alt="" loading="lazy" onerror="window.stormApp.handleImgError(this)">
+            <img src="${escapeHtml(safeHttpUrl(imgSrc))}" data-proxy="${escapeHtml(safeHttpUrl(proxyUrl))}" data-svg="${escapeHtml(safeHttpUrl(svgThumbUrl))}" alt="" loading="lazy" onerror="window.stormApp.handleImgError(this)">
           </div>
         </td>
         <td>
-          <div style="font-weight: 700; color: var(--storm-text-primary); cursor: pointer;" onclick="window.stormApp.openDetailModal('${item.id}')">
+          <div style="font-weight: 700; color: var(--storm-text-primary); cursor: pointer;" data-action="open-detail" data-item-id="${escapeHtml(item.id)}">
             ${escapeHtml(item.title)}
           </div>
           <div style="font-size: 11.5px; color: var(--storm-text-primary); margin-top: 3px;">
@@ -1059,11 +1066,11 @@
         </td>
         <td style="white-space: nowrap;">
           <div class="table-actions-group">
-            <button class="storm-btn storm-btn-outline storm-btn-sm" onclick="window.stormApp.openDetailModal('${item.id}')" title="Сравнить цены по OEM">
+            <button type="button" class="storm-btn storm-btn-outline storm-btn-sm" data-action="open-detail" data-item-id="${escapeHtml(item.id)}" title="Сравнить цены по OEM">
               ${getSvg("compare", 12)}
               <span>Сравнить</span>
             </button>
-            <button class="storm-btn storm-btn-primary storm-btn-sm" onclick="window.stormApp.addToCart('${item.id}')" title="В спецификацию">
+            <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" data-action="add-cart" data-item-id="${escapeHtml(item.id)}" title="В спецификацию">
               ${getSvg("cart", 12)}
               <span>В заявку</span>
             </button>
@@ -1098,15 +1105,6 @@
     if (origin === "oem") return `<span class="badge badge-oem">Оригинал OEM</span>`;
     if (origin === "service_part") return `<span class="badge badge-service-part">ЗИП Узел</span>`;
     return `<span class="badge badge-compatible">Совместимый</span>`;
-  }
-
-  function attachCardListeners(container) {
-    // 3D tactile button effects
-    container.querySelectorAll(".storm-btn, .copy-pill").forEach(btn => {
-      btn.addEventListener("mousedown", () => btn.classList.add("btn-pressed"));
-      btn.addEventListener("mouseup", () => btn.classList.remove("btn-pressed"));
-      btn.addEventListener("mouseleave", () => btn.classList.remove("btn-pressed"));
-    });
   }
 
   // ==========================================================================
@@ -1301,7 +1299,8 @@
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 6px;">
           ${portals.map(p => {
-            const href = String(p.search_url_tpl).replace("{query}", q);
+            const href = safeHttpUrl(String(p.search_url_tpl).replace("{query}", q), false);
+            if (!href) return "";
             return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" class="storm-btn storm-btn-supplier-link storm-btn-sm" title="Открыть поиск «${escapeHtml(oem)}» напрямую на площадке «${escapeHtml(p.name)}»">${getSvg("external", 11)}<span>${escapeHtml(p.name)}</span></a>`;
           }).join("")}
         </div>
@@ -1330,13 +1329,13 @@
     // Wholesale tiers
     const wholesaleRow = item.wholesale_tier
       ? `<div style="font-size: 13px; color: var(--storm-accent-text); margin-top: 4px;">${escapeHtml(item.wholesale_tier)}</div>`
-      : (item.wholesale_price_rub ? `<div style="font-size: 13px; color: var(--storm-accent-text); margin-top: 4px;">Опт от ${item.wholesale_min_qty || 3} шт.: ${formatPrice(item.wholesale_price_rub)}</div>` : "");
+      : (item.wholesale_price_rub ? `<div style="font-size: 13px; color: var(--storm-accent-text); margin-top: 4px;">Опт от ${escapeHtml(item.wholesale_min_qty || 3)} шт.: ${formatPrice(item.wholesale_price_rub)}</div>` : "");
 
     return `
       <div class="detail-top-grid">
         <div>
           <div class="card-image-box" style="height: 220px; margin-bottom: 12px; background: var(--storm-bg-input); border-radius: 8px;">
-            <img src="${imgSrc}" data-proxy="${escapeHtml(proxyUrl)}" data-svg="${svgThumbUrl}" alt="${escapeHtml(item.title)}" style="max-height: 100%; object-fit: contain;" onerror="window.stormApp.handleImgError(this)">
+            <img src="${escapeHtml(safeHttpUrl(imgSrc))}" data-proxy="${escapeHtml(safeHttpUrl(proxyUrl))}" data-svg="${escapeHtml(safeHttpUrl(svgThumbUrl))}" alt="${escapeHtml(item.title)}" style="max-height: 100%; object-fit: contain;" onerror="window.stormApp.handleImgError(this)">
           </div>
           <div style="background: var(--storm-bg-solid); border: 1px solid var(--storm-border-subtle); border-radius: 8px; padding: 12px; color: var(--storm-text-primary);">
             <div style="font-size: 12px; color: var(--storm-text-primary); margin-bottom: 6px;">Поставщик:</div>
@@ -1367,7 +1366,7 @@
           </div>
 
           <div class="detail-actions-bar">
-            <button class="storm-btn storm-btn-primary" onclick="window.stormApp.addToCart('${item.id}')">
+            <button type="button" class="storm-btn storm-btn-primary" data-action="add-cart" data-item-id="${escapeHtml(item.id)}">
               ${getSvg("cart", 15)}
               <span>Добавить в заявку</span>
             </button>
@@ -1456,7 +1455,7 @@
                   ` : ""}
                   <td style="white-space: nowrap;">
                     <div class="table-actions-group">
-                      <button class="storm-btn storm-btn-primary storm-btn-sm" onclick="window.stormApp.addToCart('${offer.id}')">
+                      <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" data-action="add-cart" data-item-id="${escapeHtml(offer.id)}">
                         ${getSvg("cart", 12)}
                         <span>В заявку</span>
                       </button>
@@ -1598,7 +1597,7 @@
       const paySummary = Array.isArray(s.payment_methods) && s.payment_methods.length
         ? s.payment_methods.slice(0, 2).join(" · ")
         : (s.has_card_payment !== false ? "Оплата картой МИР / СБП" : "Счет с НДС 20%");
-      const siteHref = s.website || s.url || "";
+      const siteHref = safeHttpUrl(s.website || s.url || "", false);
 
       return `
       <tr>
@@ -1606,7 +1605,7 @@
           ${statusBadge}
         </td>
         <td>
-          <div style="font-weight: 700; font-size: 13.5px; color: var(--storm-text-primary); cursor: pointer;" onclick="window.stormApp.selectSupplierFromModal('${escapeHtml(s.id)}')" title="Открыть каталог поставщика">
+          <div style="font-weight: 700; font-size: 13.5px; color: var(--storm-text-primary); cursor: pointer;" data-action="select-supplier" data-supplier-id="${escapeHtml(s.id)}" title="Открыть каталог поставщика">
             ${escapeHtml(s.name)}
           </div>
           <div style="font-size: 11.5px; font-weight: 600; color: var(--storm-accent-text); margin-top: 3px;">${escapeHtml(syncMeta)}</div>
@@ -1635,13 +1634,13 @@
         </td>
         <td style="text-align: right; white-space: nowrap;">
           <div class="table-actions-group" style="justify-content: flex-end;">
-            <button class="storm-btn storm-btn-outline storm-btn-sm btn-refresh-src" onclick="window.stormFeatures && window.stormFeatures.refreshSingleSource('${escapeHtml(s.id)}', this)" title="Немедленно проверить и обновить «${escapeHtml(s.name)}»">
+            <button type="button" class="storm-btn storm-btn-outline storm-btn-sm btn-refresh-src" data-action="refresh-source" data-supplier-id="${escapeHtml(s.id)}" title="Немедленно проверить и обновить «${escapeHtml(s.name)}»">
               <span>Обновить</span>
             </button>
-            <button class="storm-btn storm-btn-primary storm-btn-sm" onclick="window.stormApp.selectSupplierFromModal('${escapeHtml(s.id)}')" title="Открыть каталог или досье поставщика">
+            <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" data-action="select-supplier" data-supplier-id="${escapeHtml(s.id)}" title="Открыть каталог или досье поставщика">
               <span>${isDirect ? `Товары (${formatRuNumber(directNum)})` : "Досье"}</span>
             </button>
-            <button class="storm-btn ${s.account_connected ? 'storm-btn-primary' : 'storm-btn-secondary'} storm-btn-sm" onclick="window.stormFeatures && window.stormFeatures.openSupplierAccountModal('${escapeHtml(s.id)}')" title="${s.account_connected ? 'B2B-аккаунт подключен - настроить или обновить' : 'Войти в B2B-аккаунт поставщика, указать API-ключ или защищенный URL прайса'}">
+            <button type="button" class="storm-btn ${s.account_connected ? 'storm-btn-primary' : 'storm-btn-secondary'} storm-btn-sm" data-action="supplier-auth" data-supplier-id="${escapeHtml(s.id)}" title="${s.account_connected ? 'B2B-аккаунт подключен - настроить или обновить' : 'Войти в B2B-аккаунт поставщика, указать API-ключ или защищенный URL прайса'}">
               <span>${s.account_connected ? "Аккаунт OK" : "Войти / API"}</span>
             </button>
             ${siteHref ? `<a href="${escapeHtml(siteHref)}" target="_blank" rel="noopener noreferrer" class="storm-btn storm-btn-outline storm-btn-sm" style="color: var(--storm-text-primary); gap: 4px;">${getSvg("external", 12)}<span>Сайт</span></a>` : ''}
@@ -1729,7 +1728,7 @@
           <tbody>
             ${state.cart.map((c, idx) => {
               const matchedItem = state.items.find(it => it.id === c.id);
-              const itemUrl = c.product_url || (matchedItem ? resolveDirectProductUrl(matchedItem) : resolveDirectProductUrl(c));
+              const itemUrl = safeHttpUrl(c.product_url, false) || (matchedItem ? resolveDirectProductUrl(matchedItem) : resolveDirectProductUrl(c));
               return `
               <tr>
                 <td>
@@ -1742,9 +1741,9 @@
                 <td style="white-space: nowrap;"><span class="tabular-nums" style="font-weight: 700; color: var(--storm-text-primary);">${formatPrice(c.price_rub)}</span></td>
                 <td>
                   <div style="display: flex; align-items: center; gap: 6px;">
-                    <button class="storm-btn storm-btn-outline storm-btn-sm" style="width: 24px; height: 24px; padding: 0;" onclick="window.stormApp.updateCartQty(${idx}, ${c.qty - 1})">-</button>
+                    <button type="button" class="storm-btn storm-btn-outline storm-btn-sm" style="width: 24px; height: 24px; padding: 0;" data-action="cart-qty" data-cart-idx="${idx}" data-cart-qty="${c.qty - 1}">-</button>
                     <span class="tabular-nums" style="font-weight: 700; min-width: 20px; text-align: center; color: var(--storm-text-primary);">${c.qty}</span>
-                    <button class="storm-btn storm-btn-outline storm-btn-sm" style="width: 24px; height: 24px; padding: 0;" onclick="window.stormApp.updateCartQty(${idx}, ${c.qty + 1})">+</button>
+                    <button type="button" class="storm-btn storm-btn-outline storm-btn-sm" style="width: 24px; height: 24px; padding: 0;" data-action="cart-qty" data-cart-idx="${idx}" data-cart-qty="${c.qty + 1}">+</button>
                   </div>
                 </td>
                 <td style="white-space: nowrap;"><strong class="tabular-nums" style="color: var(--storm-success); font-size: 14px;">${formatPrice(c.price_rub * c.qty)}</strong></td>
@@ -1754,7 +1753,7 @@
                       ${getSvg("external", 12)}
                       <span>На сайт</span>
                     </a>
-                    <button class="storm-btn storm-btn-outline storm-btn-sm" style="color: var(--storm-danger);" onclick="window.stormApp.removeFromCart(${idx})" title="Удалить из спецификации">
+                    <button type="button" class="storm-btn storm-btn-outline storm-btn-sm" style="color: var(--storm-danger);" data-action="cart-remove" data-cart-idx="${idx}" title="Удалить из спецификации">
                       ${getSvg("trash", 12)}
                     </button>
                   </div>
@@ -1853,147 +1852,10 @@
   }
 
   function buildClientXlsxBlob(enrichedItems) {
-    // Pure-JS uncompressed ZIP ECMA-376 OpenXML (.xlsx) fallback builder
-    const enc = new TextEncoder();
-    const xmlEsc = (s) => String(s ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&apos;");
-
-    const headers = [
-      ["A", "№"],
-      ["B", "ID позиции"],
-      ["C", "Наименование товара"],
-      ["D", "OEM / Партномер"],
-      ["E", "Артикул (SKU)"],
-      ["F", "Поставщик / Площадка"],
-      ["G", "ЭДО / Оплата"],
-      ["H", "Цена с НДС, ₽"],
-      ["I", "Кол-во, шт."],
-      ["J", "Сумма с НДС, ₽"],
-      ["K", "В т.ч. НДС 20%, ₽"],
-      ["L", "Прямая ссылка на сайт поставщика"]
-    ];
-
-    let rowsXml = `<row r="1" ht="26" customHeight="1"><c r="A1" s="1" t="inlineStr"><is><t>СПЕЦИФИКАЦИЯ НА ЗАКУПКУ B2B / B2C - STORM PRINT RADAR</t></is></c></row><row r="2" ht="8" customHeight="1"/>`;
-    rowsXml += `<row r="3" ht="24" customHeight="1">` + headers.map(([col, lbl]) => `<c r="${col}3" s="2" t="inlineStr"><is><t>${xmlEsc(lbl)}</t></is></c>`).join("") + `</row>`;
-
-    let totalQty = 0;
-    let totalSum = 0;
-    let totalVat = 0;
-    const startRow = 4;
-
-    enrichedItems.forEach((c, idx) => {
-      const r = startRow + idx;
-      const price = Number(Number(c.price_rub || 0).toFixed(2));
-      const qty = Math.max(1, parseInt(c.qty || 1, 10));
-      const sum = Number((price * qty).toFixed(2));
-      const vat = Number((sum * 20 / 120).toFixed(2));
-      totalQty += qty;
-      totalSum = Number((totalSum + sum).toFixed(2));
-      totalVat = Number((totalVat + vat).toFixed(2));
-
-      rowsXml += `<row r="${r}" ht="21" customHeight="1">` +
-        `<c r="A${r}" t="n"><v>${idx + 1}</v></c>` +
-        `<c r="B${r}" t="inlineStr"><is><t>${xmlEsc(c.id)}</t></is></c>` +
-        `<c r="C${r}" t="inlineStr"><is><t>${xmlEsc(c.title)}</t></is></c>` +
-        `<c r="D${r}" t="inlineStr"><is><t>${xmlEsc(c.oem_part)}</t></is></c>` +
-        `<c r="E${r}" t="inlineStr"><is><t>${xmlEsc(c.sku)}</t></is></c>` +
-        `<c r="F${r}" t="inlineStr"><is><t>${xmlEsc(c.supplier_name)}</t></is></c>` +
-        `<c r="G${r}" t="inlineStr"><is><t>${xmlEsc(c.edo)}</t></is></c>` +
-        `<c r="H${r}" s="3" t="n"><v>${price.toFixed(2)}</v></c>` +
-        `<c r="I${r}" t="n"><v>${qty}</v></c>` +
-        `<c r="J${r}" s="3" t="n"><f>ROUND(H${r}*I${r},2)</f><v>${sum.toFixed(2)}</v></c>` +
-        `<c r="K${r}" s="3" t="n"><f>ROUND(J${r}*20/120,2)</f><v>${vat.toFixed(2)}</v></c>` +
-        `<c r="L${r}" t="inlineStr"><is><t>${xmlEsc(c.product_url)}</t></is></c>` +
-        `</row>`;
-    });
-
-    const lastRow = Math.max(startRow, startRow + enrichedItems.length - 1);
-    const sumRow = lastRow + 1;
-    rowsXml += `<row r="${sumRow}" ht="24" customHeight="1">` +
-      `<c r="A${sumRow}" s="2" t="inlineStr"><is><t>ИТОГО ПО СПЕЦИФИКАЦИИ (с НДС 20%):</t></is></c>` +
-      `<c r="I${sumRow}" s="2" t="n"><f>SUM(I${startRow}:I${lastRow})</f><v>${totalQty}</v></c>` +
-      `<c r="J${sumRow}" s="3" t="n"><f>SUM(J${startRow}:J${lastRow})</f><v>${totalSum.toFixed(2)}</v></c>` +
-      `<c r="K${sumRow}" s="3" t="n"><f>SUM(K${startRow}:K${lastRow})</f><v>${totalVat.toFixed(2)}</v></c>` +
-      `</row>`;
-
-    const files = [
-      ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
-      ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-      ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Спецификация B2B" sheetId="1" r:id="rId1"/></sheets></workbook>`],
-      ["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
-      ["xl/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00\ &quot;₽&quot;"/></numFmts><fonts count="2"><font><sz val="10"/><name val="Segoe UI"/></font><font><b/><sz val="10"/><name val="Segoe UI"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>`],
-      ["xl/worksheets/sheet1.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="6" customWidth="1"/><col min="2" max="2" width="18" customWidth="1"/><col min="3" max="3" width="52" customWidth="1"/><col min="4" max="5" width="18" customWidth="1"/><col min="6" max="6" width="28" customWidth="1"/><col min="7" max="7" width="22" customWidth="1"/><col min="8" max="11" width="18" customWidth="1"/><col min="12" max="12" width="46" customWidth="1"/></cols><sheetData>${rowsXml}</sheetData></worksheet>`]
-    ];
-
-    const crcTable = new Uint32Array(256);
-    for (let n = 0; n < 256; n++) {
-      let c = n;
-      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
-      crcTable[n] = c >>> 0;
+    if (window.stormNet && typeof window.stormNet.buildXlsxBlob === "function") {
+      return window.stormNet.buildXlsxBlob(enrichedItems);
     }
-    const crc32 = (bytes) => {
-      let c = 0xffffffff;
-      for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
-      return (c ^ 0xffffffff) >>> 0;
-    };
-
-    const localParts = [];
-    const centralParts = [];
-    let offset = 0;
-
-    files.forEach(([name, content]) => {
-      const nameBytes = enc.encode(name);
-      const dataBytes = enc.encode(content);
-      const crc = crc32(dataBytes);
-      const size = dataBytes.length;
-
-      const localHeader = new Uint8Array(30 + nameBytes.length);
-      const lv = new DataView(localHeader.buffer);
-      lv.setUint32(0, 0x04034b50, true);
-      lv.setUint16(4, 20, true);
-      lv.setUint16(6, 0x0800, true);
-      lv.setUint16(8, 0, true);
-      lv.setUint32(14, crc, true);
-      lv.setUint32(18, size, true);
-      lv.setUint32(22, size, true);
-      lv.setUint16(26, nameBytes.length, true);
-      localHeader.set(nameBytes, 30);
-
-      const centralHeader = new Uint8Array(46 + nameBytes.length);
-      const cv = new DataView(centralHeader.buffer);
-      cv.setUint32(0, 0x02014b50, true);
-      cv.setUint16(4, 20, true);
-      cv.setUint16(6, 20, true);
-      cv.setUint16(8, 0x0800, true);
-      cv.setUint16(10, 0, true);
-      cv.setUint32(16, crc, true);
-      cv.setUint32(20, size, true);
-      cv.setUint32(24, size, true);
-      cv.setUint16(28, nameBytes.length, true);
-      cv.setUint32(42, offset, true);
-      centralHeader.set(nameBytes, 46);
-
-      localParts.push(localHeader, dataBytes);
-      centralParts.push(centralHeader);
-      offset += localHeader.length + dataBytes.length;
-    });
-
-    const centralSize = centralParts.reduce((s, b) => s + b.length, 0);
-    const eocd = new Uint8Array(22);
-    const ev = new DataView(eocd.buffer);
-    ev.setUint32(0, 0x06054b50, true);
-    ev.setUint16(8, files.length, true);
-    ev.setUint16(10, files.length, true);
-    ev.setUint32(12, centralSize, true);
-    ev.setUint32(16, offset, true);
-
-    return new Blob([...localParts, ...centralParts, eocd], {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    });
+    return new Blob([], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   }
 
   async function exportBOMCsv() {
@@ -2269,7 +2131,7 @@
           window.stormFeatures.updateSyncProgressBar(null);
           window.stormFeatures.loadWorkspaceState();
         }
-        updateSyncIndicator(false, `${liveOk || state.sources.length} / ${state.sources.length || 112} источников РФ`);
+        updateSyncIndicator(false, `${liveOk || state.sources.length} / ${state.sources.length || 109} источников РФ`);
         showToast(`Синхронизация завершена: ${liveOk} живых сайтов, обработано ${formatRuNumber(fetched)} свежих позиций`, "success");
         fetchCatalog({ append: false, resetPage: false, preserveScroll: true });
       });
@@ -2351,12 +2213,38 @@
   // 14. MODAL MANAGEMENT (ESC DISMISSAL & FOCUS TRAP)
   // ==========================================================================
 
+  let _lastFocusedBeforeModal = null;
+
+  function _getFocusable(container) {
+    return Array.from(container.querySelectorAll(
+      'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )).filter(el => el.offsetParent !== null);
+  }
+
   function openModal(modalId) {
     const modal = document.getElementById(modalId);
     if (!modal) return;
+    if (!document.querySelector(".modal-backdrop.open")) {
+      _lastFocusedBeforeModal = document.activeElement;
+    }
     modal.classList.add("open");
     modal.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
+    const win = modal.querySelector(".modal-window") || modal;
+    const fList = _getFocusable(win);
+    if (fList.length) {
+      setTimeout(() => { try { fList[0].focus(); } catch (_) {} }, 10);
+    }
+  }
+
+  function _restoreFocusIfAllClosed() {
+    if (!document.querySelector(".modal-backdrop.open")) {
+      document.body.style.overflow = "";
+      if (_lastFocusedBeforeModal && typeof _lastFocusedBeforeModal.focus === "function") {
+        try { _lastFocusedBeforeModal.focus(); } catch (_) {}
+      }
+      _lastFocusedBeforeModal = null;
+    }
   }
 
   function closeModal(modalId) {
@@ -2364,9 +2252,7 @@
     if (!modal) return;
     modal.classList.remove("open");
     modal.setAttribute("aria-hidden", "true");
-    if (!document.querySelector(".modal-backdrop.open")) {
-      document.body.style.overflow = "";
-    }
+    _restoreFocusIfAllClosed();
   }
 
   function closeAllModals() {
@@ -2374,7 +2260,7 @@
       m.classList.remove("open");
       m.setAttribute("aria-hidden", "true");
     });
-    document.body.style.overflow = "";
+    _restoreFocusIfAllClosed();
   }
 
   // ==========================================================================
@@ -2512,10 +2398,11 @@
     const subcatHeader = document.getElementById("subcatHeaderToggle");
     const btnToggleSubcatsText = document.getElementById("btnToggleSubcatsText");
 
+    const btnToggleSubcats = document.getElementById("btnToggleSubcats");
     function applySubcatsCollapsedState(isCollapsed) {
       if (!subcatWrapper) return;
       subcatWrapper.classList.toggle("is-collapsed", isCollapsed);
-      if (subcatHeader) subcatHeader.setAttribute("aria-expanded", String(!isCollapsed));
+      if (btnToggleSubcats) btnToggleSubcats.setAttribute("aria-expanded", String(!isCollapsed));
       if (btnToggleSubcatsText) {
         btnToggleSubcatsText.textContent = isCollapsed ? "Развернуть блок" : "Свернуть блок";
       }
@@ -2526,9 +2413,15 @@
     applySubcatsCollapsedState(savedCollapsed);
 
     if (subcatHeader) {
-      subcatHeader.onclick = () => {
-        const nextState = !subcatWrapper.classList.contains("is-collapsed");
-        applySubcatsCollapsedState(nextState);
+      subcatHeader.onclick = (e) => {
+        if (e && e.target && e.target.closest("#btnToggleSubcats")) return;
+        applySubcatsCollapsedState(!subcatWrapper.classList.contains("is-collapsed"));
+      };
+    }
+    if (btnToggleSubcats) {
+      btnToggleSubcats.onclick = (e) => {
+        e.stopPropagation();
+        applySubcatsCollapsedState(!subcatWrapper.classList.contains("is-collapsed"));
       };
     }
 
@@ -2735,11 +2628,67 @@
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         closeAllModals();
+        return;
       }
-      if (e.key === "/" && document.activeElement !== searchInput && !document.querySelector(".modal-backdrop.open")) {
-        e.preventDefault();
-        if (searchInput) searchInput.focus();
+      if (e.key === "Tab") {
+        const openModals = document.querySelectorAll(".modal-backdrop.open");
+        if (openModals.length) {
+          const topModal = openModals[openModals.length - 1];
+          const win = topModal.querySelector(".modal-window") || topModal;
+          const fList = _getFocusable(win);
+          if (fList.length) {
+            const first = fList[0];
+            const last = fList[fList.length - 1];
+            if (e.shiftKey && document.activeElement === first) {
+              e.preventDefault();
+              last.focus();
+            } else if (!e.shiftKey && document.activeElement === last) {
+              e.preventDefault();
+              first.focus();
+            }
+          }
+        }
       }
+    });
+
+    // Single delegated click dispatcher for dynamic cards, table rows & modals (eliminates inline onclick & duplicate listeners)
+    const handleDelegatedAction = (e) => {
+      const target = e.target && e.target.closest ? e.target.closest("[data-action]") : null;
+      if (!target) return;
+      const act = target.getAttribute("data-action");
+      const itemId = target.getAttribute("data-item-id") || "";
+      const supId = target.getAttribute("data-supplier-id") || "";
+      if (act === "open-detail" && itemId) {
+        openDetailModal(itemId);
+      } else if (act === "add-cart" && itemId) {
+        addToCart(itemId);
+      } else if (act === "toggle-fav" && itemId) {
+        if (window.stormFeatures && window.stormFeatures.toggleFavorite) {
+          window.stormFeatures.toggleFavorite(itemId, e);
+        }
+      } else if (act === "copy-text") {
+        copyText(target.getAttribute("data-copy-val") || "", target.getAttribute("data-copy-label") || "Код");
+      } else if (act === "open-feeds") {
+        openFeedsModalForSupplier(supId);
+      } else if (act === "select-supplier") {
+        selectSupplierFromModal(supId || "all");
+      } else if (act === "refresh-source" && supId) {
+        if (window.stormFeatures && window.stormFeatures.refreshSingleSource) {
+          window.stormFeatures.refreshSingleSource(supId, target);
+        }
+      } else if (act === "supplier-auth" && supId) {
+        if (window.stormFeatures && window.stormFeatures.openSupplierAccountModal) {
+          window.stormFeatures.openSupplierAccountModal(supId);
+        }
+      } else if (act === "cart-qty") {
+        updateCartQty(parseInt(target.getAttribute("data-cart-idx"), 10), parseInt(target.getAttribute("data-cart-qty"), 10));
+      } else if (act === "cart-remove") {
+        removeFromCart(parseInt(target.getAttribute("data-cart-idx"), 10));
+      }
+    };
+    ["catalogGrid", "catalogTableBody", "modalDetailBody", "sourcesTableBody", "modalCartBody"].forEach(cid => {
+      const el = document.getElementById(cid);
+      if (el) el.addEventListener("click", handleDelegatedAction);
     });
 
     // Logistics & Target Deadline controls
@@ -2766,7 +2715,7 @@
     const shipText = lg.shipping_rub <= 0 ? "Бесплатно (0 ₽)" : formatPrice(lg.shipping_rub);
     let dlBadge = "";
     if (state.deadlineDate) {
-      if (lg.deadline_mode === "express_air") {
+      if (lg.deadline_mode === "express_air" || lg.deadline_mode === "express") {
         dlBadge = `<span class="deadline-badge-express">Успевает авиа-тарифом к ${escapeHtml(formatRuDateLabel(state.deadlineDate))}</span>`;
       } else if (lg.meets_deadline) {
         const slackTxt = lg.slack_days > 0 ? ` (запас +${lg.slack_days} дн.)` : " (точно в срок)";
@@ -2780,7 +2729,7 @@
           <span class="landed-total-val tabular-nums">${formatPrice(lg.total_rub)}</span>
         </div>
         <div class="card-logistics-meta tabular-nums">
-          Товар ${formatPrice(item.price_rub)} + доставка ${shipText} · Вес ~${lg.weight_kg} кг (${escapeHtml(lg.cargo_class)})
+          Товар ${formatPrice(item.price_rub)} + доставка ${shipText} · Вес ~${escapeHtml(lg.weight_kg)} кг (${escapeHtml(lg.cargo_class)})
         </div>
         <div class="card-logistics-line">
           <span><strong>Откуда едет:</strong> г. ${escapeHtml(lg.origin_city)} (${escapeHtml(lg.origin_hub_label)}${lg.same_city ? "" : ", " + escapeHtml(lg.distance_label)})</span>
@@ -2812,7 +2761,7 @@
           <div><strong>Откуда отправляется:</strong> г. ${escapeHtml(lg.origin_city)} (${escapeHtml(lg.origin_hub_label)})</div>
           <div><strong>Расстояние маршрута:</strong> ${lg.same_city ? "Внутри города (0 км)" : escapeHtml(lg.distance_label)}</div>
           <div><strong>Срок и дата прибытия:</strong> ${escapeHtml(lg.transit_label)} (ориентир: ${escapeHtml(lg.eta_label)})</div>
-          <div><strong>Габариты и вес брутто:</strong> ~${lg.weight_kg} кг · ${escapeHtml(lg.cargo_class)}</div>
+          <div><strong>Габариты и вес брутто:</strong> ~${escapeHtml(lg.weight_kg)} кг · ${escapeHtml(lg.cargo_class)}</div>
         </div>
         ${quotes.length ? `
           <div style="font-size: 12px; font-weight: 700; color: var(--storm-text-secondary); margin-bottom: 6px;">Расчетные тарифы транспортных компаний и служб доставки:</div>

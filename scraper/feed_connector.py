@@ -366,6 +366,24 @@ def load_registered_feeds() -> List[Dict[str, Any]]:
         return []
 
 
+def mask_registered_feeds(feeds: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Return feed list without exposing raw api_key or client_id secrets."""
+    from core.vault import mask_hint
+    masked: List[Dict[str, Any]] = []
+    for f in feeds or []:
+        if not isinstance(f, dict):
+            continue
+        item = dict(f)
+        api_key = str(item.pop("api_key", "") or "")
+        client_id = str(item.pop("client_id", "") or "")
+        item["has_api_key"] = bool(api_key)
+        item["api_key_hint"] = mask_hint(api_key) if api_key else ""
+        item["has_client_id"] = bool(client_id)
+        item["client_id_hint"] = mask_hint(client_id) if client_id else ""
+        masked.append(item)
+    return masked
+
+
 def save_registered_feeds(feeds: List[Dict[str, Any]]):
     os.makedirs(DATA_DIR, exist_ok=True)
     with open(FEEDS_CONFIG_FILE, "w", encoding="utf-8") as f:
@@ -387,11 +405,11 @@ def fetch_remote_feed(feed_cfg: Dict[str, Any], supplier_obj: Dict[str, Any]) ->
 
     if not url.startswith(("http://", "https://")):
         return []
-    from core.ratelimit import is_safe_public_url
-    if not is_safe_public_url(url):
-        raise ValueError("URL заблокирован политикой безопасности (локальный или приватный адрес)")
+    from core.config import VERIFY_SSL
+    from core.ratelimit import safe_fetch_with_redirects
+    from scraper.http_client import decode_response_text, SHARED_SESSION
 
-    headers = {"User-Agent": "STORM-PRINT-RADAR-B2B-Client/1.0", "Accept": "application/json, application/xml, text/xml, */*"}
+    headers = {"User-Agent": "STORM-PRINT-RADAR-B2B-Client/2.4.0", "Accept": "application/json, application/xml, text/xml, */*"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}" if not api_key.lower().startswith(("bearer ", "basic ")) else api_key
         headers["Api-Key"] = api_key
@@ -400,7 +418,15 @@ def fetch_remote_feed(feed_cfg: Dict[str, Any], supplier_obj: Dict[str, Any]) ->
 
     if "api-seller.ozon.ru" in url:
         headers["Content-Type"] = "application/json"
-        r = requests.post(url, headers=headers, json={"filter": {"visibility": "ALL"}, "last_id": "", "limit": 500}, timeout=12)
+        r = safe_fetch_with_redirects(
+            SHARED_SESSION,
+            "POST",
+            url,
+            headers=headers,
+            json_body={"filter": {"visibility": "ALL"}, "last_id": "", "limit": 500},
+            timeout=(5.0, 12.0),
+            verify=VERIFY_SSL,
+        )
         r.raise_for_status()
         d = r.json()
         oz_items = (d.get("result") or {}).get("items") or d.get("items") or []
@@ -422,7 +448,14 @@ def fetch_remote_feed(feed_cfg: Dict[str, Any], supplier_obj: Dict[str, Any]) ->
 
     if "wildberries.ru" in url and "list/goods/filter" in url:
         headers["Authorization"] = api_key
-        r = requests.get(url, headers=headers, timeout=12)
+        r = safe_fetch_with_redirects(
+            SHARED_SESSION,
+            "GET",
+            url,
+            headers=headers,
+            timeout=(5.0, 12.0),
+            verify=VERIFY_SSL,
+        )
         r.raise_for_status()
         d = r.json()
         wb_goods = ((d.get("data") or {}).get("listGoods")) or []
@@ -442,7 +475,13 @@ def fetch_remote_feed(feed_cfg: Dict[str, Any], supplier_obj: Dict[str, Any]) ->
             })
         return parse_feed_payload(json.dumps(norm_rows, ensure_ascii=False), supplier_obj, "wb.json")
 
-    from scraper.http_client import decode_response_text, SHARED_SESSION
-    r = SHARED_SESSION.get(url, headers=headers, timeout=14, verify=False)
+    r = safe_fetch_with_redirects(
+        SHARED_SESSION,
+        "GET",
+        url,
+        headers=headers,
+        timeout=(5.0, 14.0),
+        verify=VERIFY_SSL,
+    )
     r.raise_for_status()
     return parse_feed_payload(decode_response_text(r), supplier_obj, url)

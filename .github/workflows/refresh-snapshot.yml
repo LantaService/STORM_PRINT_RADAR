@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   refresh:
@@ -39,3 +41,7 @@ jobs:
           else
             echo "No changes in docs/snapshot.json"
           fi
+
+  deploy:
+    needs: refresh
+    uses: ./.github/workflows/pages.yml

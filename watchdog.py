@@ -408,6 +408,9 @@ def run_watchdog_daemon():
     child_log_fp = None
     consecutive_failures = 0
     restart_count = 0
+    rapid_restarts = 0
+    healthy_since = 0.0
+    next_restart_allowed = 0.0
 
     try:
         while True:
@@ -422,20 +425,25 @@ def run_watchdog_daemon():
                         pass
                 child_proc = None
                 child_log_fp = None
-                consecutive_failures = 3  # Trigger immediate respawn below
+                consecutive_failures = 5  # Trigger immediate respawn below
 
-            # 2. Verify HTTP /api/health responsiveness
-            healthy, active_pid, _ = check_health(timeout=3.5)
+            # 2. Verify HTTP /api/health responsiveness (6s timeout tolerates brief GC/sync bursts)
+            healthy, active_pid, _ = check_health(timeout=6.0)
             if healthy:
                 consecutive_failures = 0
+                if healthy_since <= 0.0:
+                    healthy_since = time.monotonic()
+                elif (time.monotonic() - healthy_since) >= 120.0:
+                    rapid_restarts = 0
             else:
+                healthy_since = 0.0
                 consecutive_failures += 1
-                # On initial boot when no server is running yet, spawn immediately without waiting 3 cycles
+                # On initial boot when no server is running yet, spawn immediately without waiting 5 cycles
                 if child_proc is None and active_pid == 0 and find_listening_pid_on_port(PORT) == 0:
-                    consecutive_failures = 3
+                    consecutive_failures = 5
 
-            # 3. Self-heal if crashed, absent, or failed 3 consecutive health probes
-            if consecutive_failures >= 3:
+            # 3. Self-heal if crashed, absent, or failed 5 consecutive health probes (>=30s)
+            if consecutive_failures >= 5 and time.monotonic() >= next_restart_allowed:
                 if child_proc is not None:
                     rotate_and_log(WATCHDOG_LOG, f"Backend child PID {child_proc.pid} unresponsive - terminating")
                     try:
@@ -459,17 +467,22 @@ def run_watchdog_daemon():
 
                 child_proc, child_log_fp = spawn_backend_child(py_exe)
                 restart_count += 1
+                rapid_restarts += 1
+                cooldown = min(60, 5 * (2 ** min(rapid_restarts - 1, 4)))
+                next_restart_allowed = time.monotonic() + cooldown
                 consecutive_failures = 0
-                rotate_and_log(WATCHDOG_LOG, f"Spawned backend app.py (PID {child_proc.pid}, recovery #{restart_count})")
+                healthy_since = 0.0
+                rotate_and_log(WATCHDOG_LOG, f"Spawned backend app.py (PID {child_proc.pid}, recovery #{restart_count}, cooldown={cooldown}s)")
 
-                # Give app.py up to 15s to load 32k catalog cache before probing health
-                for _ in range(30):
+                # Give app.py up to 30s to load catalog into RAM before resuming health probes
+                for _ in range(60):
                     if stop_event and kernel32.WaitForSingleObject(stop_event, 500) == WAIT_OBJECT_0:
                         return
                     if not stop_event:
                         time.sleep(0.5)
-                    ok_boot, boot_pid, boot_items = check_health(timeout=1.5)
+                    ok_boot, boot_pid, boot_items = check_health(timeout=2.0)
                     if ok_boot:
+                        healthy_since = time.monotonic()
                         rotate_and_log(WATCHDOG_LOG, f"Backend online OK (PID {boot_pid}, items={boot_items})")
                         break
 

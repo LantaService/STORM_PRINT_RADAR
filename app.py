@@ -1,19 +1,23 @@
 # -*- coding: utf-8 -*-
 """
-STORM PRINT RADAR 2.3.0 - Modular HTTP Application & REST/SSE API Server
-Local & Public Network Ready | SQLite WAL | 112 RF Sources | Multi-User Profiles | SSRF & Rate-Limit Hardened
+STORM PRINT RADAR 2.4.0 - Modular HTTP Application & REST/SSE API Server
+Local & Public Network Ready | SQLite WAL | 109 RF Sources | Multi-User Profiles | SSRF & Rate-Limit Hardened
 """
 
 import gzip
+import hmac
 import http.cookies
+import ipaddress
 import json
 import mimetypes
 import os
 import re
 import socket
 import sys
+import threading
 import time
 import urllib.parse
+from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Optional
 
@@ -38,6 +42,7 @@ from requests.adapters import HTTPAdapter
 
 from core.auth import ProfileManager, SESSION_COOKIE_NAME
 from core.config import (
+    ADMIN_TOKEN,
     ALLOW_REGISTER,
     APP_NAME,
     APP_VERSION,
@@ -50,20 +55,28 @@ from core.config import (
     RATE_LIMIT_EXPENSIVE_MAX,
     RATE_LIMIT_EXPENSIVE_WINDOW_SEC,
     REFRESH_INTERVAL_SEC,
+    REQUIRE_AUTH_PUBLIC,
     SECURE_COOKIES,
     SESSION_TTL_DAYS,
     STATIC_DIR,
     TRUST_PROXY,
+    VERIFY_SSL,
 )
-from core.ratelimit import RateLimiter, is_safe_public_url
+from core.ratelimit import RateLimiter, is_safe_public_url, safe_fetch_with_redirects
 from core.svg_thumb import generate_svg_thumb
 from core.xlsx_export import build_bom_csv_bytes, build_bom_xlsx_bytes
 from scraper import RadarEngine
-from scraper.feed_connector import load_registered_feeds, normalize_image_url
+from scraper.feed_connector import load_registered_feeds, mask_registered_feeds, normalize_image_url
 from scraper.logistics import resolve_settlement, search_settlements
 
-IMAGE_CACHE: Dict[str, Any] = {}
-DEAD_URL_SET: set = set()
+IMAGE_CACHE_MAX_ENTRIES = 2000
+IMAGE_CACHE_MAX_BYTES = 64 * 1024 * 1024
+IMAGE_MAX_SINGLE_BYTES = 5 * 1024 * 1024
+DEAD_URL_MAX_ENTRIES = 5000
+IMAGE_CACHE: "OrderedDict[str, Any]" = OrderedDict()
+IMAGE_CACHE_BYTES = 0
+DEAD_URL_SET: "OrderedDict[str, None]" = OrderedDict()
+IMAGE_CACHE_LOCK = threading.Lock()
 
 IMG_SESSION = requests.Session()
 IMG_SESSION.trust_env = False
@@ -80,6 +93,7 @@ class IPv6OnlyRadarServer(ThreadingHTTPServer):
     """Dedicated IPv6-only server for localhost (::1), avoiding Windows dual-stack Winsock resets."""
     daemon_threads = True
     allow_reuse_address = False
+    request_queue_size = 128
     address_family = socket.AF_INET6
 
     def server_bind(self):
@@ -100,6 +114,7 @@ class RadarServer(ThreadingHTTPServer):
     """Native IPv4 ThreadingHTTPServer (reliable on Windows for 127.0.0.1 and LAN IP)."""
     daemon_threads = True
     allow_reuse_address = (os.name != "nt")
+    request_queue_size = 128
 
     def handle_error(self, request, client_address):
         err = sys.exc_info()[1]
@@ -110,12 +125,43 @@ class RadarServer(ThreadingHTTPServer):
 
 class RadarRequestHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    timeout = 20.0
+
+    def setup(self):
+        self.timeout = 20.0
+        super().setup()
 
     def log_message(self, format, *args):
         pass
 
+    def _peer_ip_obj(self) -> Optional[Any]:
+        raw = (self.client_address[0] if self.client_address else "").strip()
+        if not raw:
+            return None
+        try:
+            addr = ipaddress.ip_address(raw)
+            if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+                return addr.ipv4_mapped
+            return addr
+        except ValueError:
+            return None
+
+    def _is_peer_trusted_proxy(self) -> bool:
+        addr = self._peer_ip_obj()
+        return bool(addr is not None and (addr.is_loopback or addr.is_private))
+
+    def _is_local_direct_request(self) -> bool:
+        addr = self._peer_ip_obj()
+        if addr is None or not addr.is_loopback:
+            return False
+        if self.headers:
+            for hdr in ("X-Forwarded-For", "X-Real-IP", "CF-Connecting-IP"):
+                if (self.headers.get(hdr) or "").strip():
+                    return False
+        return True
+
     def _client_ip(self) -> str:
-        if TRUST_PROXY and self.headers:
+        if TRUST_PROXY and self._is_peer_trusted_proxy() and self.headers:
             xff = (self.headers.get("X-Forwarded-For") or "").strip()
             if xff:
                 return xff.split(",")[0].strip()
@@ -131,7 +177,7 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
             return False
         if PUBLIC_URL.startswith("https://"):
             return True
-        if TRUST_PROXY and self.headers:
+        if TRUST_PROXY and self._is_peer_trusted_proxy() and self.headers:
             proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
             if proto == "https":
                 return True
@@ -165,14 +211,15 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
 
     def send_cors_headers(self):
         origin = (self.headers.get("Origin") or "").strip().rstrip("/") if self.headers else ""
-        if origin and ("*" in CORS_ORIGINS or origin in CORS_ORIGINS):
+        explicit_origins = {o for o in CORS_ORIGINS if o and o != "*"}
+        if origin and origin in explicit_origins:
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Access-Control-Allow-Credentials", "true")
             self.send_header("Vary", "Origin")
         elif "*" in CORS_ORIGINS:
             self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Session-Token")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Session-Token, X-Admin-Token")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -206,6 +253,44 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
     def _get_effective_uid(self) -> int:
         user = self._get_current_user()
         return int(user["id"]) if user else 0
+
+    def _is_admin_authorized(self) -> bool:
+        user = self._get_current_user()
+        if user and user.get("role") == "admin":
+            return True
+        if ADMIN_TOKEN:
+            if self.headers:
+                hdr_tok = (self.headers.get("X-Admin-Token") or "").strip()
+                if hdr_tok and hmac.compare_digest(hdr_tok, ADMIN_TOKEN):
+                    return True
+                auth = self.headers.get("Authorization") or ""
+                if auth.lower().startswith("bearer "):
+                    btok = auth[7:].strip()
+                    if btok and hmac.compare_digest(btok, ADMIN_TOKEN):
+                        return True
+            return False
+        return self._is_local_direct_request()
+
+    def _require_admin(self) -> bool:
+        if self._is_admin_authorized():
+            return True
+        self.send_json_response(
+            {"ok": False, "message": "Требуются права администратора или локальный доступ"},
+            403,
+        )
+        return False
+
+    def _require_workspace_user(self) -> Optional[int]:
+        user = self._get_current_user()
+        if user:
+            return int(user["id"])
+        if self._is_local_direct_request() or not REQUIRE_AUTH_PUBLIC:
+            return 0
+        self.send_json_response(
+            {"ok": False, "message": "Войдите в аккаунт для сохранения данных"},
+            401,
+        )
+        return None
 
     def _read_json_body(self) -> Optional[Dict[str, Any]]:
         try:
@@ -396,11 +481,36 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
 
         # 3. Registered B2B Feeds, Supplier Accounts & Sources Directory
         if path == "/api/feeds":
-            self.send_json_response({"ok": True, "feeds": load_registered_feeds()})
+            if not self._require_admin():
+                return
+            self.send_json_response({"ok": True, "feeds": mask_registered_feeds(load_registered_feeds())})
             return
 
         if path == "/api/supplier-accounts":
-            self.send_json_response(engine.list_supplier_accounts())
+            data = engine.list_supplier_accounts()
+            if not self._is_admin_authorized() and isinstance(data, dict):
+                accts = data.get("accounts")
+                if isinstance(accts, dict):
+                    scrubbed = {}
+                    for k, v in accts.items():
+                        if isinstance(v, dict):
+                            item_copy = dict(v)
+                            item_copy.pop("login_hint", None)
+                            scrubbed[k] = item_copy
+                        else:
+                            scrubbed[k] = v
+                    data = dict(data, accounts=scrubbed)
+                elif isinstance(accts, list):
+                    scrubbed_list = []
+                    for v in accts:
+                        if isinstance(v, dict):
+                            item_copy = dict(v)
+                            item_copy.pop("login_hint", None)
+                            scrubbed_list.append(item_copy)
+                        else:
+                            scrubbed_list.append(v)
+                    data = dict(data, accounts=scrubbed_list)
+            self.send_json_response(data)
             return
 
         if path == "/api/sources":
@@ -437,6 +547,37 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
         # 7. Hardened Static File Serving
         self._serve_static(path)
 
+    def _cache_get_image(self, key: str):
+        with IMAGE_CACHE_LOCK:
+            entry = IMAGE_CACHE.get(key)
+            if entry is not None:
+                IMAGE_CACHE.move_to_end(key)
+                return entry[0], entry[1]
+        return None
+
+    def _cache_put_image(self, keys, ct: str, payload: bytes):
+        global IMAGE_CACHE_BYTES
+        size = len(payload)
+        with IMAGE_CACHE_LOCK:
+            for key in keys:
+                if key in IMAGE_CACHE:
+                    old = IMAGE_CACHE.pop(key)
+                    if not old[2]:
+                        IMAGE_CACHE_BYTES -= len(old[1])
+            # Store payload byte cost once across alias keys sharing the same bytes object
+            for idx, key in enumerate(keys):
+                is_alias = (idx > 0)
+                IMAGE_CACHE[key] = (ct, payload, is_alias)
+                IMAGE_CACHE.move_to_end(key)
+                if not is_alias:
+                    IMAGE_CACHE_BYTES += size
+            while (len(IMAGE_CACHE) > IMAGE_CACHE_MAX_ENTRIES or IMAGE_CACHE_BYTES > IMAGE_CACHE_MAX_BYTES) and IMAGE_CACHE:
+                _, evicted = IMAGE_CACHE.popitem(last=False)
+                if not evicted[2]:
+                    IMAGE_CACHE_BYTES -= len(evicted[1])
+            if IMAGE_CACHE_BYTES < 0:
+                IMAGE_CACHE_BYTES = 0
+
     def _handle_image_proxy(self, query: Dict[str, Any]):
         raw_url = query.get("url", [""])[0]
         cat = query.get("cat", [""])[0]
@@ -448,16 +589,20 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
         norm_u = normalize_image_url(raw_url)
         cache_key = norm_u or f"oem:{cat}:{sub}:{brand}:{code}:{title_q[:40]}"
 
-        if cache_key in IMAGE_CACHE:
-            ct, cbody = IMAGE_CACHE[cache_key]
+        cached = self._cache_get_image(cache_key)
+        if cached is not None:
+            ct, cbody = cached
             self._send_binary(cbody, ct, cache_control="public, max-age=86400")
             return
 
+        with IMAGE_CACHE_LOCK:
+            dead_snapshot = set(DEAD_URL_SET.keys())
+
         candidate_urls = []
-        if norm_u and norm_u not in DEAD_URL_SET:
+        if norm_u and norm_u not in dead_snapshot:
             if "rm-company.ru/upload/resize_cache/iblock/" in norm_u:
                 orig_rm = re.sub(r"/upload/resize_cache/iblock/([^/]+)/[^/]+/", r"/upload/iblock/\1/", norm_u)
-                if orig_rm not in DEAD_URL_SET:
+                if orig_rm not in dead_snapshot:
                     candidate_urls.append(orig_rm)
             candidate_urls.append(norm_u)
             if "://static.insales.ru/" in norm_u:
@@ -467,18 +612,20 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
 
         if hasattr(engine, "lookup_real_photo"):
             alt_real = engine.lookup_real_photo(code=code, brand=brand, title=title_q, cat=cat, sub=sub, exclude_url=norm_u)
-            if alt_real and alt_real not in DEAD_URL_SET and alt_real not in candidate_urls:
+            if alt_real and alt_real not in dead_snapshot and alt_real not in candidate_urls:
                 candidate_urls.append(alt_real)
 
         bad_tokens = ("nophoto", "no-photo", "no_photo", "noimage", "no-image", "no_image", "wait-load-img", "placeholder", "stub_", "net-foto", "nofoto")
         for cand_u in candidate_urls:
-            if cand_u in IMAGE_CACHE:
-                ct, cbody = IMAGE_CACHE[cand_u]
-                IMAGE_CACHE[cache_key] = (ct, cbody)
+            cached_cand = self._cache_get_image(cand_u)
+            if cached_cand is not None:
+                ct, cbody = cached_cand
+                self._cache_put_image([cache_key], ct, cbody)
                 self._send_binary(cbody, ct, cache_control="public, max-age=86400")
                 return
             if not is_safe_public_url(cand_u):
                 continue
+            r = None
             try:
                 sp = urllib.parse.urlsplit(cand_u)
                 hdrs = {
@@ -486,26 +633,53 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
                     "Accept": "image/avif,image/webp,image/*,*/*;q=0.8",
                     "Referer": f"{sp.scheme}://{sp.netloc}/",
                 }
-                r = IMG_SESSION.get(cand_u, headers=hdrs, timeout=(3.0, 5.0), verify=False)
-                if r.url and r.url != cand_u and not is_safe_public_url(r.url):
-                    continue
-                if len(r.content) > 5 * 1024 * 1024:
-                    continue
+                r = safe_fetch_with_redirects(
+                    IMG_SESSION,
+                    "GET",
+                    cand_u,
+                    headers=hdrs,
+                    timeout=(3.0, 5.0),
+                    verify=VERIFY_SSL,
+                    stream=True,
+                )
                 if r.status_code == 404:
-                    if len(DEAD_URL_SET) < 25000:
-                        DEAD_URL_SET.add(cand_u)
+                    with IMAGE_CACHE_LOCK:
+                        DEAD_URL_SET[cand_u] = None
+                        DEAD_URL_SET.move_to_end(cand_u)
+                        while len(DEAD_URL_SET) > DEAD_URL_MAX_ENTRIES:
+                            DEAD_URL_SET.popitem(last=False)
+                    continue
+                cl_raw = (r.headers.get("Content-Length") or "").strip()
+                if cl_raw.isdigit() and int(cl_raw) > IMAGE_MAX_SINGLE_BYTES:
                     continue
                 ct = (r.headers.get("Content-Type") or "").lower()
                 final_base = os.path.basename(urllib.parse.urlsplit(r.url).path).lower()
-                if r.status_code == 200 and ct.startswith("image/") and len(r.content) >= 450 and not any(t in final_base for t in bad_tokens):
-                    if len(IMAGE_CACHE) >= 4000:
-                        IMAGE_CACHE.pop(next(iter(IMAGE_CACHE)))
-                    IMAGE_CACHE[cand_u] = (ct, r.content)
-                    IMAGE_CACHE[cache_key] = (ct, r.content)
-                    self._send_binary(r.content, ct, cache_control="public, max-age=86400")
-                    return
+                if r.status_code != 200 or not ct.startswith("image/") or any(t in final_base for t in bad_tokens):
+                    continue
+                buf = bytearray()
+                too_large = False
+                for chunk in r.iter_content(chunk_size=65536):
+                    if not chunk:
+                        continue
+                    buf.extend(chunk)
+                    if len(buf) > IMAGE_MAX_SINGLE_BYTES:
+                        too_large = True
+                        break
+                if too_large or len(buf) < 450:
+                    continue
+                payload = bytes(buf)
+                store_keys = [cand_u] if cache_key == cand_u else [cand_u, cache_key]
+                self._cache_put_image(store_keys, ct, payload)
+                self._send_binary(payload, ct, cache_control="public, max-age=86400")
+                return
             except Exception:
                 continue
+            finally:
+                if r is not None:
+                    try:
+                        r.close()
+                    except Exception:
+                        pass
 
         svg_str = generate_svg_thumb(cat, sub, brand, code)
         self._send_binary(svg_str.encode("utf-8"), "image/svg+xml; charset=utf-8", cache_control="public, max-age=300")
@@ -566,6 +740,8 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
 
         # 1. Manual Sync (All Sources or Single Source)
         if path == "/api/refresh":
+            if not self._require_admin():
+                return
             if not self._check_rate_limit("refresh", RATE_LIMIT_EXPENSIVE_MAX, RATE_LIMIT_EXPENSIVE_WINDOW_SEC):
                 return
             payload = self._read_json_body() or {}
@@ -580,6 +756,8 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/sources/refresh":
+            if not self._require_admin():
+                return
             if not self._check_rate_limit("refresh", RATE_LIMIT_EXPENSIVE_MAX, RATE_LIMIT_EXPENSIVE_WINDOW_SEC):
                 return
             payload = self._read_json_body()
@@ -589,7 +767,7 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
             sid = str(payload.get("supplier_id") or "").strip()
             if not sid or sid == "all":
                 engine.trigger_sync(force_probe_all=True)
-                self.send_json_response({"ok": True, "message": "Запущена полная проверка и обновление всех 112 источников"})
+                self.send_json_response({"ok": True, "message": "Запущена полная проверка и обновление всех 109 источников"})
                 return
             res = engine.refresh_single_source(sid)
             self.send_json_response(res, 200 if res.get("ok") else 404)
@@ -597,6 +775,8 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
 
         # 2. B2B Feeds / Price-List Import
         if path == "/api/feeds/import":
+            if not self._require_admin():
+                return
             if not self._check_rate_limit("feeds_import", RATE_LIMIT_EXPENSIVE_MAX, RATE_LIMIT_EXPENSIVE_WINDOW_SEC):
                 return
             payload = self._read_json_body()
@@ -616,6 +796,8 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
 
         # 2b. Encrypted Supplier B2B Account / API Login Endpoints
         if path == "/api/supplier-accounts/connect":
+            if not self._require_admin():
+                return
             if not self._check_rate_limit("auth_login", RATE_LIMIT_AUTH_MAX, RATE_LIMIT_AUTH_WINDOW_SEC):
                 return
             payload = self._read_json_body()
@@ -635,12 +817,18 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/supplier-accounts/disconnect":
+            if not self._require_admin():
+                return
+            if not self._check_rate_limit("auth_login", RATE_LIMIT_AUTH_MAX, RATE_LIMIT_AUTH_WINDOW_SEC):
+                return
             payload = self._read_json_body() or {}
             res = engine.disconnect_supplier_account(str(payload.get("supplier_id") or "").strip())
             self.send_json_response(res)
             return
 
         if path == "/api/supplier-accounts/sync":
+            if not self._require_admin():
+                return
             if not self._check_rate_limit("refresh", RATE_LIMIT_EXPENSIVE_MAX, RATE_LIMIT_EXPENSIVE_WINDOW_SEC):
                 return
             payload = self._read_json_body() or {}
@@ -734,16 +922,22 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
             self.send_json_response(profiles.update_profile(int(user["id"]), payload))
             return
 
-        # 5. Favorites, Price Alerts, Saved BOM Specs, Filter Presets (works for Guest uid=0 and Signed-In Users)
+        # 5. Favorites, Price Alerts, Saved BOM Specs, Filter Presets (local guest uid=0 or signed-in user on public hosts)
         if path == "/api/favorites/toggle":
+            uid = self._require_workspace_user()
+            if uid is None:
+                return
             payload = self._read_json_body() or {}
-            self.send_json_response(profiles.toggle_favorite(self._get_effective_uid(), str(payload.get("item_id") or "")))
+            self.send_json_response(profiles.toggle_favorite(uid, str(payload.get("item_id") or "")))
             return
 
         if path == "/api/alerts/create":
+            uid = self._require_workspace_user()
+            if uid is None:
+                return
             payload = self._read_json_body() or {}
             res = profiles.create_alert(
-                user_id=self._get_effective_uid(),
+                user_id=uid,
                 item_id=str(payload.get("item_id") or ""),
                 oem_part=str(payload.get("oem_part") or ""),
                 title=str(payload.get("title") or ""),
@@ -754,14 +948,20 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/alerts/delete":
+            uid = self._require_workspace_user()
+            if uid is None:
+                return
             payload = self._read_json_body() or {}
-            self.send_json_response(profiles.delete_alert(self._get_effective_uid(), int(payload.get("id") or 0)))
+            self.send_json_response(profiles.delete_alert(uid, int(payload.get("id") or 0)))
             return
 
         if path == "/api/specs/save":
+            uid = self._require_workspace_user()
+            if uid is None:
+                return
             payload = self._read_json_body() or {}
             res = profiles.save_spec(
-                user_id=self._get_effective_uid(),
+                user_id=uid,
                 name=str(payload.get("name") or "Спецификация"),
                 items=payload.get("items") or [],
                 dest_city=str(payload.get("dest_city") or ""),
@@ -771,14 +971,20 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/specs/delete":
+            uid = self._require_workspace_user()
+            if uid is None:
+                return
             payload = self._read_json_body() or {}
-            self.send_json_response(profiles.delete_spec(self._get_effective_uid(), int(payload.get("id") or 0)))
+            self.send_json_response(profiles.delete_spec(uid, int(payload.get("id") or 0)))
             return
 
         if path == "/api/presets/save":
+            uid = self._require_workspace_user()
+            if uid is None:
+                return
             payload = self._read_json_body() or {}
             res = profiles.save_preset(
-                user_id=self._get_effective_uid(),
+                user_id=uid,
                 name=str(payload.get("name") or "Набор фильтров"),
                 filters=payload.get("filters") or {},
             )
@@ -786,8 +992,11 @@ class RadarRequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/presets/delete":
+            uid = self._require_workspace_user()
+            if uid is None:
+                return
             payload = self._read_json_body() or {}
-            self.send_json_response(profiles.delete_preset(self._get_effective_uid(), int(payload.get("id") or 0)))
+            self.send_json_response(profiles.delete_preset(uid, int(payload.get("id") or 0)))
             return
 
         self.send_json_response({"ok": False, "message": "Not Found"}, 404)
@@ -827,6 +1036,11 @@ def run_server():
     except (KeyboardInterrupt, SystemExit):
         print(f"\n[{APP_NAME}] Server stopped.")
     finally:
+        if hasattr(engine, "executor"):
+            try:
+                engine.executor.shutdown(wait=False, cancel_futures=True)
+            except Exception:
+                pass
         if httpd_v6 is not None:
             try:
                 httpd_v6.server_close()

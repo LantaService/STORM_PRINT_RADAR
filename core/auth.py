@@ -83,10 +83,12 @@ class ProfileManager:
                 exists = conn.execute("SELECT id FROM users WHERE email = ?", (email_clean,)).fetchone()
                 if exists:
                     return False, {"ok": False, "message": "Пользователь с таким email уже зарегистрирован"}, None
+                user_count = int(conn.execute("SELECT COUNT(*) FROM users").fetchone()[0])
+                assigned_role = "admin" if user_count == 0 else "buyer"
                 cur = conn.execute(
                     """INSERT INTO users (email, username, password_hash, role, company_name, company_inn, default_city, preferred_theme, vat_only, created_at, last_login_at)
-                       VALUES (?, ?, ?, 'buyer', ?, ?, ?, 'midnight', 0, ?, ?)""",
-                    (email_clean, uname, pw_hash, (company_name or "").strip()[:120], (company_inn or "").strip()[:20], (default_city or "Москва").strip()[:80], now, now),
+                       VALUES (?, ?, ?, ?, ?, ?, ?, 'LANTA', 0, ?, ?)""",
+                    (email_clean, uname, pw_hash, assigned_role, (company_name or "").strip()[:120], (company_inn or "").strip()[:20], (default_city or "Москва").strip()[:80], now, now),
                 )
                 uid = cur.lastrowid
                 token = secrets.token_urlsafe(32)
@@ -162,7 +164,7 @@ class ProfileManager:
             "company_name": str(data.get("company_name") or "").strip()[:120],
             "company_inn": str(data.get("company_inn") or "").strip()[:20],
             "default_city": str(data.get("default_city") or "Москва").strip()[:80],
-            "preferred_theme": str(data.get("preferred_theme") or "midnight").strip()[:30],
+            "preferred_theme": str(data.get("preferred_theme") or "LANTA").strip()[:30],
             "vat_only": 1 if data.get("vat_only") else 0,
         }
         with self.storage._write_lock:

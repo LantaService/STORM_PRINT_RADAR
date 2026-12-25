@@ -8,6 +8,7 @@ on:
       - "static/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

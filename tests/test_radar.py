@@ -1,11 +1,17 @@
 # -*- coding: utf-8 -*-
-"""Comprehensive verification suite for STORM PRINT RADAR 2.0.0."""
+"""Comprehensive verification suite for STORM PRINT RADAR 2.4.0."""
 
+import hashlib
 import io
+import json
 import os
+import pathlib
+import socket
 import sys
 import tempfile
 import unittest
+from unittest import mock
+import xml.etree.ElementTree as ET
 import zipfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -23,7 +29,7 @@ from scraper.suppliers_db import SUPPLIERS, SUPPLIERS_MAP
 
 class TestStormPrintRadar(unittest.TestCase):
     def test_version_clean(self):
-        self.assertEqual(APP_VERSION, "2.3.0")
+        self.assertEqual(APP_VERSION, "2.4.0")
         self.assertFalse(APP_VERSION.lower().startswith("v"))
 
     def test_suppliers_registry_expanded_and_clean(self):
@@ -176,6 +182,8 @@ class TestStormPrintRadar(unittest.TestCase):
     def test_no_forbidden_dashes_in_new_code(self):
         checked_files = [
             "app.py",
+            "watchdog.py",
+            ".env.example",
             "core/config.py",
             "core/ratelimit.py",
             "core/vault.py",
@@ -189,6 +197,8 @@ class TestStormPrintRadar(unittest.TestCase):
             "scraper/live_extractors.py",
             "scraper/b2b_connectors.py",
             "static/index.html",
+            "static/app.js",
+            "static/style.css",
             "static/ui_v2.css",
             "static/lanta_theme.css",
             "static/features.js",
@@ -240,6 +250,252 @@ class TestStormPrintRadar(unittest.TestCase):
 
         # Public IP literal allowed
         self.assertTrue(is_safe_public_url("https://8.8.8.8/image.png"))
+
+        # Domain DNS checks (must actually resolve domains instead of rejecting them as invalid IPs)
+        with mock.patch("core.ratelimit.socket.getaddrinfo") as m_dns:
+            m_dns.return_value = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
+            self.assertTrue(is_safe_public_url("https://example.org/feed.xml"))
+            m_dns.assert_called()
+
+            m_dns.return_value = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.5", 443))]
+            self.assertFalse(is_safe_public_url("https://internal.example.org/feed.xml"))
+
+            m_dns.return_value = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 80))]
+            self.assertFalse(is_safe_public_url("https://rebind.example.org/"))
+
+            m_dns.side_effect = socket.gaierror("not found")
+            self.assertFalse(is_safe_public_url("https://nonexistent.invalid/"))
+
+    def test_safe_fetch_with_redirects_blocks_ssrf_and_strips_auth(self):
+        from core.ratelimit import safe_fetch_with_redirects
+
+        class FakeResp:
+            def __init__(self, code, headers=None, url=""):
+                self.status_code = code
+                self.headers = headers or {}
+                self.url = url
+                self.closed = False
+
+            def close(self):
+                self.closed = True
+
+        # 1. Redirect to loopback must raise ValueError
+        sess_bad = mock.Mock()
+        sess_bad.request.return_value = FakeResp(302, {"Location": "http://127.0.0.1:8765/api/health"})
+        with self.assertRaises(ValueError):
+            safe_fetch_with_redirects(sess_bad, "GET", "https://8.8.8.8/start")
+
+        # 2. Cross-origin redirect must strip Authorization, Cookie, Api-Key, auth
+        seen_calls = []
+        def _fake_req(method, url, **kwargs):
+            seen_calls.append((method, url, dict(kwargs.get("headers") or {}), kwargs.get("auth")))
+            if len(seen_calls) == 1:
+                return FakeResp(302, {"Location": "https://93.184.216.34/other"})
+            return FakeResp(200, {}, url=url)
+
+        sess_ok = mock.Mock()
+        sess_ok.request.side_effect = _fake_req
+        r = safe_fetch_with_redirects(
+            sess_ok,
+            "GET",
+            "https://8.8.8.8/start",
+            headers={"Authorization": "Bearer secret", "Cookie": "sid=abc", "Api-Key": "k1", "Accept": "application/xml"},
+            auth=("u", "p"),
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(seen_calls), 2)
+        self.assertIn("Authorization", seen_calls[0][2])
+        self.assertNotIn("Authorization", seen_calls[1][2])
+        self.assertNotIn("Cookie", seen_calls[1][2])
+        self.assertNotIn("Api-Key", seen_calls[1][2])
+        self.assertIsNone(seen_calls[1][3])
+
+    def test_mask_registered_feeds_hides_secrets(self):
+        from scraper.feed_connector import mask_registered_feeds
+
+        raw = [{
+            "supplier_id": "ozon_business",
+            "url": "https://api-seller.ozon.ru/v4/product/info/prices",
+            "api_key": "SUPER-SECRET-OZON-KEY-98765",
+            "client_id": "1234567890",
+        }]
+        masked = mask_registered_feeds(raw)
+        self.assertEqual(len(masked), 1)
+        m = masked[0]
+        self.assertNotIn("api_key", m)
+        self.assertNotIn("client_id", m)
+        self.assertNotIn("SUPER-SECRET", str(m))
+        self.assertNotIn("1234567890", str(m))
+        self.assertTrue(m["has_api_key"])
+        self.assertTrue(m["has_client_id"])
+        self.assertTrue(m["api_key_hint"])
+        self.assertTrue(m["client_id_hint"])
+
+    def test_treolan_soap_xml_escaping(self):
+        from scraper.b2b_connectors import _sync_treolan
+
+        captured = {}
+        class FakeResp:
+            status_code = 200
+            content = b"<catalog/>"
+            headers = {"Content-Type": "text/xml; charset=utf-8"}
+            def raise_for_status(self):
+                pass
+
+        def _fake_post(url, data=None, headers=None, timeout=None, verify=None):
+            captured["xml"] = data.decode("utf-8")
+            return FakeResp()
+
+        with mock.patch("scraper.b2b_connectors.SHARED_SESSION.post", side_effect=_fake_post):
+            _sync_treolan(
+                {"id": "treolan", "name": "Treolan"},
+                {"login": 'user&<1>"test"', "password": "pw<tag>&'x'"},
+            )
+        xml_str = captured["xml"]
+        self.assertIn("&amp;&lt;1&gt;", xml_str)
+        # Must parse as strictly well-formed XML without injection
+        root = ET.fromstring(xml_str)
+        login_el = root.find(".//login")
+        pw_el = root.find(".//password")
+        self.assertEqual(login_el.text, 'user&<1>"test"')
+        self.assertEqual(pw_el.text, "pw<tag>&'x'")
+
+    def test_auth_first_user_is_admin_and_lanta_theme(self):
+        with tempfile.TemporaryDirectory() as td:
+            st = RadarStorage(os.path.join(td, "auth_test.db"))
+            pm = ProfileManager(st)
+            ok1, d1, _ = pm.register("admin@storm.ru", "secret123", "Админ")
+            ok2, d2, _ = pm.register("buyer2@storm.ru", "secret123", "Закупщик")
+            self.assertTrue(ok1 and ok2)
+            self.assertEqual(d1["user"]["role"], "admin")
+            self.assertEqual(d1["user"]["preferred_theme"], "LANTA")
+            self.assertEqual(d2["user"]["role"], "buyer")
+            self.assertEqual(d2["user"]["preferred_theme"], "LANTA")
+
+    def test_build_pages_scrape_contract_and_snapshot_parity(self):
+        from tools import build_pages as bp
+
+        fake_sup = {"id": "printmall", "name": "PrintMall", "website": "https://printmall.ru"}
+        fake_item = {
+            "id": "pm-1",
+            "title": "Картридж HP CF283A",
+            "category": "consumables",
+            "subcategory": "oem_cartridges",
+            "price_rub": 2500.0,
+            "supplier": fake_sup,
+        }
+        seen_sup_args = []
+        seen_probe_args = []
+
+        def _fake_sync(sup_arg):
+            seen_sup_args.append(sup_arg)
+            return ([dict(fake_item)], {"status": "live_ok", "latency_ms": 120, "last_sync_at": "2026-12-25T12:00:00Z"})
+
+        def _fake_probe(url_arg):
+            seen_probe_args.append(url_arg)
+            return {"ok": True, "http_code": 200, "latency_ms": 80, "error": ""}
+
+        with mock.patch("scraper.live_extractors.LIVE_SITE_CONFIGS", {"printmall": {}}), \
+             mock.patch("scraper.live_extractors.sync_configured_site", side_effect=_fake_sync), \
+             mock.patch("scraper.http_client.probe_source_health", side_effect=_fake_probe):
+            items, tel = bp._scrape_live_items()
+
+        self.assertEqual(len(seen_sup_args), 1)
+        self.assertIsInstance(seen_sup_args[0], dict)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["category"], "consumables")
+        self.assertTrue(items[0]["category_label"])
+        self.assertEqual(items[0]["subcategory"], "Картриджи оригинальные")
+        self.assertEqual(tel["printmall"]["status"], "live_ok")
+        self.assertTrue(seen_probe_args)
+        self.assertTrue(all(isinstance(u, str) for u in seen_probe_args))
+
+        # Verify generated docs/snapshot.json schema if present
+        snap_path = os.path.join(ROOT, "docs", "snapshot.json")
+        if os.path.isfile(snap_path):
+            snap = json.loads(pathlib.Path(snap_path).read_text(encoding="utf-8"))
+            self.assertEqual(snap["version"], "2.4.0")
+            self.assertEqual(len(snap["sources"]), 109)
+            self.assertTrue(snap["settlements"])
+            for s in snap["settlements"]:
+                self.assertIn("fd", s)
+                self.assertIn("has_tk_terminal", s)
+                self.assertIn("has_cdek_pvz", s)
+
+    def test_engine_indexes_stats_compare_and_photo_lookup(self):
+        from scraper.engine import RadarEngine
+
+        with tempfile.TemporaryDirectory() as td:
+            db_file = os.path.join(td, "eng_test.db")
+            tmp_st = RadarStorage(db_file)
+            sup_zz = SUPPLIERS_MAP["zipzip"]
+            sup_xc = SUPPLIERS_MAP["xcom"]
+            tmp_st.upsert_items([
+                {
+                    "id": "t-zz-1",
+                    "title": "Картридж HP CF283A черный",
+                    "category": "consumables",
+                    "category_label": "Расходные материалы",
+                    "subcategory": "Картриджи оригинальные",
+                    "brand": "HP",
+                    "oem_part": "CF283A",
+                    "sku": "ZZ-101",
+                    "price_rub": 3200.0,
+                    "stock_qty": 5,
+                    "in_stock": True,
+                    "external_image_url": "https://zipzip.ru/img/cf283a.jpg",
+                    "img_verified": True,
+                    "product_url": "https://zipzip.ru/prod/?pid=101",
+                    "supplier": sup_zz,
+                },
+                {
+                    "id": "t-xc-2",
+                    "title": "Картридж HP CF283A оригинальный",
+                    "category": "consumables",
+                    "category_label": "Расходные материалы",
+                    "subcategory": "Картриджи оригинальные",
+                    "brand": "HP",
+                    "oem_part": "CF283A",
+                    "sku": "XC-202",
+                    "price_rub": 3500.0,
+                    "stock_qty": 2,
+                    "in_stock": True,
+                    "product_url": "https://xcom-shop.ru/cf283a",
+                    "supplier": sup_xc,
+                },
+            ], record_price_history=False)
+
+            with mock.patch("scraper.engine.RadarStorage", return_value=tmp_st), \
+                 mock.patch.object(RadarEngine, "_run_ticker", return_value=None), \
+                 mock.patch.object(RadarEngine, "_post_boot_init", return_value=None):
+                eng = RadarEngine(refresh_interval_sec=300)
+                eng._build_real_photo_index(backfill_items=False)
+                st_fast = eng.get_stats()
+                cat_res = eng.filter_catalog(page=1, per_page=10, q="cf283a")
+                self.assertEqual(st_fast["total_items"], 2)
+                self.assertEqual(st_fast["categories"], cat_res["stats"]["categories"])
+                self.assertEqual(cat_res["filtered_count"], 2)
+
+                cmp_res = eng.compare_item("CF283A", target_id="t-zz-1")
+                self.assertEqual(cmp_res["count"], 2)
+                photo = eng.lookup_real_photo(code="CF283A", brand="HP", title="Картридж HP CF283A", cat="consumables")
+                self.assertEqual(photo, "https://zipzip.ru/img/cf283a.jpg")
+                eng.executor.shutdown(wait=False)
+
+    def test_static_and_docs_frontend_parity(self):
+        sdir = pathlib.Path(ROOT) / "static"
+        ddir = pathlib.Path(ROOT) / "docs"
+        for sf in sorted(sdir.rglob("*")):
+            if not sf.is_file():
+                continue
+            rel = sf.relative_to(sdir)
+            df = ddir / rel
+            self.assertTrue(df.is_file(), f"Missing in docs/: {rel}")
+            self.assertEqual(
+                hashlib.sha256(sf.read_bytes()).digest(),
+                hashlib.sha256(df.read_bytes()).digest(),
+                f"static/ and docs/ differ for {rel}",
+            )
 
     def test_vault_and_encrypted_supplier_credentials(self):
         from core.vault import encrypt_secret, decrypt_secret, mask_hint

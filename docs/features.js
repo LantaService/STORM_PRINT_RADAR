@@ -1,4 +1,4 @@
-/* STORM PRINT RADAR 2.0.0 - Profiles, Watchlist, Price Alerts, Price History, Presets & UX */
+/* STORM PRINT RADAR 2.4.0 - Profiles, Watchlist, Price Alerts, Price History, Presets & UX */
 (function () {
   "use strict";
 
@@ -35,6 +35,62 @@
     return Number(v || 0).toLocaleString("ru-RU") + " ₽";
   }
 
+  function safeHttpUrl(raw) {
+    const s = String(raw || "").trim();
+    return /^https?:\/\//i.test(s) ? s : "";
+  }
+
+  function showInputDialog(title, labelText, defaultValue) {
+    return new Promise((resolve) => {
+      const overlay = document.createElement("div");
+      overlay.className = "modal-backdrop open";
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.style.zIndex = "1100";
+      overlay.innerHTML = `
+        <div class="modal-window" style="max-width:440px;">
+          <div class="modal-header">
+            <div class="modal-title"><span>${esc(title)}</span></div>
+            <button type="button" class="modal-close-btn" data-dlg-cancel aria-label="Закрыть">&times;</button>
+          </div>
+          <div class="modal-body">
+            <div class="profile-field">
+              <label>${esc(labelText)}</label>
+              <input type="text" class="storm-input" data-dlg-input value="${esc(defaultValue || "")}" maxlength="120" style="width:100%;">
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="storm-btn storm-btn-secondary" data-dlg-cancel>Отмена</button>
+            <button type="button" class="storm-btn storm-btn-primary" data-dlg-ok>Сохранить</button>
+          </div>
+        </div>
+      `;
+      const input = overlay.querySelector("[data-dlg-input]");
+      const cleanup = (val) => {
+        document.removeEventListener("keydown", onKey, true);
+        overlay.remove();
+        resolve(val);
+      };
+      const onKey = (e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          cleanup(null);
+        } else if (e.key === "Enter" && document.activeElement === input) {
+          e.preventDefault();
+          e.stopPropagation();
+          const v = input.value.trim();
+          cleanup(v || null);
+        }
+      };
+      overlay.querySelectorAll("[data-dlg-cancel]").forEach(b => b.addEventListener("click", () => cleanup(null)));
+      overlay.querySelector("[data-dlg-ok]").addEventListener("click", () => cleanup(input.value.trim() || null));
+      overlay.addEventListener("click", (e) => { if (e.target === overlay) cleanup(null); });
+      document.addEventListener("keydown", onKey, true);
+      document.body.appendChild(overlay);
+      setTimeout(() => { input.focus(); input.select(); }, 10);
+    });
+  }
+
   // =========================================================================
   // 1. COLLAPSIBLE LOGISTICS & SUBCATEGORIES DEFAULTS
   // =========================================================================
@@ -55,7 +111,7 @@
     const setLogiCollapsed = (collapsed) => {
       if (!logiWrap) return;
       logiWrap.classList.toggle("is-collapsed", collapsed);
-      if (logiHeader) logiHeader.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      if (logiBtn) logiBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
       if (logiBtnText) logiBtnText.textContent = collapsed ? "Настроить маршрут" : "Свернуть";
       try { localStorage.setItem("storm_logi_collapsed", collapsed ? "1" : "0"); } catch (_) {}
     };
@@ -437,7 +493,7 @@
   }
 
   // =========================================================================
-  // 5. PER-SOURCE REFRESH & PROBE ALL 112 SOURCES
+  // 5. PER-SOURCE REFRESH & PROBE ALL 109 SOURCES
   // =========================================================================
   async function refreshSingleSource(supplierId, btnEl) {
     if (!supplierId) return;
@@ -483,7 +539,7 @@
   }
 
   async function probeAllSources() {
-    toast("Запущена полная проверка доступности и обновление всех 112 источников РФ...", "info");
+    toast("Запущена полная проверка доступности и обновление всех 109 источников РФ...", "info");
     try {
       await fetch(`${API_BASE}/api/sources/refresh`, {
         method: "POST",
@@ -570,7 +626,7 @@
               default_city: document.getElementById("profCity").value,
               company_name: document.getElementById("profCompany").value,
               company_inn: document.getElementById("profInn").value,
-              preferred_theme: (app().state && app().state.theme) || "MIDNIGHT",
+              preferred_theme: (app().state && app().state.theme) || "LANTA",
             }),
           });
           if (r.ok) {
@@ -669,7 +725,7 @@
               ${a.triggered ? ' | <span style="color:var(--storm-success); font-weight:700;">ЦЕЛЬ ДОСТИГНУТА</span>' : ""}
             </div>
           </div>
-          <button type="button" class="storm-btn storm-btn-outline storm-btn-sm" data-del-alert="${a.id}">Удалить</button>
+          <button type="button" class="storm-btn storm-btn-outline storm-btn-sm" data-del-alert="${esc(a.id)}">Удалить</button>
         </div>
       `).join("") + `</div>`;
       box.querySelectorAll("[data-del-alert]").forEach(btn => {
@@ -700,8 +756,8 @@
             </div>
           </div>
           <div style="display:flex; gap:6px;">
-            <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" data-load-spec="${sp.id}">Загрузить</button>
-            <button type="button" class="storm-btn storm-btn-outline storm-btn-sm" data-del-spec="${sp.id}">Удалить</button>
+            <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" data-load-spec="${esc(sp.id)}">Загрузить</button>
+            <button type="button" class="storm-btn storm-btn-outline storm-btn-sm" data-del-spec="${esc(sp.id)}">Удалить</button>
           </div>
         </div>
       `).join("") + `</div>`;
@@ -744,8 +800,8 @@
             <div style="font-size:11.5px; color:var(--storm-text-secondary); margin-top:2px;">${esc(JSON.stringify(pr.filters).slice(0, 120))}</div>
           </div>
           <div style="display:flex; gap:6px;">
-            <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" data-apply-preset="${pr.id}">Применить</button>
-            <button type="button" class="storm-btn storm-btn-outline storm-btn-sm" data-del-preset="${pr.id}">Удалить</button>
+            <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" data-apply-preset="${esc(pr.id)}">Применить</button>
+            <button type="button" class="storm-btn storm-btn-outline storm-btn-sm" data-del-preset="${esc(pr.id)}">Удалить</button>
           </div>
         </div>
       `).join("") + `</div>`;
@@ -797,7 +853,7 @@
           <div style="font-size:13px; color:var(--storm-text-primary); margin-bottom:8px;"><strong>${esc(modeTitle)}</strong></div>
           <div style="font-size:12px; color:var(--storm-text-secondary); line-height:1.5;">
             Страница на GitHub Pages работает сразу без настройки по ежедневному снапшоту каталога.
-            Чтобы включить живой веб-поиск, мгновенное обновление всех 112 источников и общие профили сотрудников в SQLite,
+            Чтобы включить живой веб-поиск, мгновенное обновление всех 109 источников и общие профили сотрудников в SQLite,
             подключите адрес своего развернутого сервера (VPS с HTTPS, Render или Cloudflare Tunnel).
           </div>
         </div>
@@ -837,7 +893,7 @@
         if (res.ok) {
           const h = res.health || {};
           statusEl.style.color = "var(--storm-success)";
-          statusEl.textContent = `Сервер доступен: ${h.app || "STORM PRINT RADAR"} ${h.version || ""} (${h.items || 0} поз., ${h.sources || 112} источников)`;
+          statusEl.textContent = `Сервер доступен: ${h.app || "STORM PRINT RADAR"} ${h.version || ""} (${h.items || 0} поз., ${h.sources || 109} источников)`;
         } else {
           statusEl.style.color = "var(--storm-danger)";
           statusEl.textContent = res.message || "Сервер недоступен";
@@ -922,7 +978,7 @@
           return;
         }
         const defaultName = `Закупка ${new Date().toLocaleDateString("ru-RU")} (${st.cart.length} поз.)`;
-        const name = window.prompt("Название спецификации:", defaultName);
+        const name = await showInputDialog("Сохранить спецификацию", "Название спецификации:", defaultName);
         if (!name) return;
         const r = await fetch(`${API_BASE}/api/specs/save`, {
           method: "POST",
@@ -972,7 +1028,7 @@
       btnSavePreset.addEventListener("click", async () => {
         const st = app().state;
         if (!st) return;
-        const name = window.prompt("Название сохраненного фильтра:", st.searchQuery || st.activeSubcategory || "Мой фильтр");
+        const name = await showInputDialog("Сохранить фильтр", "Название сохраненного фильтра:", st.searchQuery || st.activeSubcategory || "Мой фильтр");
         if (!name) return;
         const filters = {
           searchQuery: st.searchQuery || "",
@@ -1001,8 +1057,8 @@
     // Keyboard shortcuts: / focus search, Alt+R refresh, Alt+C cart, Alt+P profile
     document.addEventListener("keydown", (e) => {
       const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
-      const typing = tag === "input" || tag === "textarea" || tag === "select";
-      if (!typing && e.key === "/") {
+      const typing = tag === "input" || tag === "textarea" || tag === "select" || Boolean(e.target && e.target.isContentEditable);
+      if (!typing && e.key === "/" && !document.querySelector(".modal-backdrop.open")) {
         e.preventDefault();
         const s = document.getElementById("searchInput");
         if (s) { s.focus(); s.select(); }
@@ -1089,14 +1145,14 @@
             <div style="font-size:14px; font-weight:700; color:var(--storm-text-primary);">${esc(prof.title || sup.name)}</div>
             <div style="font-size:12px; color:var(--storm-text-secondary); margin-top:2px;">${esc(prof.hint || "")}</div>
           </div>
-          ${prof.portal_url ? `<a href="${esc(prof.portal_url)}" target="_blank" rel="noopener noreferrer" class="storm-btn storm-btn-outline storm-btn-sm">Открыть ЛК</a>` : ""}
+          ${safeHttpUrl(prof.portal_url) ? `<a href="${esc(safeHttpUrl(prof.portal_url))}" target="_blank" rel="noopener noreferrer" class="storm-btn storm-btn-outline storm-btn-sm">Открыть ЛК</a>` : ""}
         </div>
         <div style="font-size:11.5px; color:var(--lanta-sky-text, var(--storm-accent-text)); background:var(--lanta-sky-tint, var(--storm-accent-soft)); padding:8px 10px; border-radius:10px;">
           Логины, пароли и API-ключи шифруются локально на вашем сервере (<code>data/radar.db</code> + <code>.vault.key</code>) и никогда не попадают в GitHub и снапшот.
         </div>
         ${acc ? `
           <div style="margin-top:10px; font-size:12px; color:var(--storm-text-primary); display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-            <span class="badge-in-stock" style="padding:3px 9px;">Подключено${acc.last_items_count ? ` (${acc.last_items_count} поз.)` : ""}</span>
+            <span class="badge-in-stock" style="padding:3px 9px;">Подключено${acc.last_items_count ? ` (${esc(acc.last_items_count)} поз.)` : ""}</span>
             ${acc.login_hint ? `<span>Логин: <strong>${esc(acc.login_hint)}</strong></span>` : ""}
             ${acc.has_api_key ? `<span>API-ключ сохранен</span>` : ""}
             ${acc.last_error ? `<span style="color:var(--storm-danger);">${esc(acc.last_error)}</span>` : ""}

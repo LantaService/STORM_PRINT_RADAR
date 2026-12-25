@@ -6,7 +6,7 @@ import socket
 import threading
 import time
 import urllib.parse
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 
 class RateLimiter:
@@ -65,11 +65,14 @@ def is_safe_public_url(raw_url: str) -> bool:
     host = (sp.hostname or "").strip().lower()
     if not host or host in ("localhost", "localhost.localdomain") or host.endswith((".local", ".internal", ".localhost")):
         return False
-    # Direct IP literal check
+    # Direct IP literal check (separate from domain names so DNS check always runs for hosts)
     try:
+        ipaddress.ip_address(host)
+        is_ip_literal = True
+    except ValueError:
+        is_ip_literal = False
+    if is_ip_literal:
         return not _is_forbidden_ip(host)
-    except Exception:
-        pass
     # DNS resolution check (all returned A/AAAA records must be public)
     try:
         infos = socket.getaddrinfo(host, sp.port or (443 if sp.scheme == "https" else 80), type=socket.SOCK_STREAM)
@@ -83,3 +86,77 @@ def is_safe_public_url(raw_url: str) -> bool:
     except Exception:
         # DNS lookup failure -> cannot be reached safely
         return False
+
+
+def _origin_tuple(url: str) -> Tuple[str, str]:
+    sp = urllib.parse.urlsplit(url)
+    return (sp.scheme.lower(), sp.netloc.lower())
+
+
+def safe_fetch_with_redirects(
+    session: Any,
+    method: str,
+    url: str,
+    *,
+    headers: Optional[Dict[str, str]] = None,
+    auth: Any = None,
+    data: Any = None,
+    json_body: Any = None,
+    timeout: Any = (5.0, 15.0),
+    verify: bool = True,
+    max_redirects: int = 5,
+    stream: bool = False,
+) -> Any:
+    """Perform HTTP request validating every hop with is_safe_public_url and stripping credentials cross-origin."""
+    current_url = (url or "").strip()
+    start_origin = _origin_tuple(current_url)
+    cur_method = (method or "GET").upper()
+    cur_headers = dict(headers) if headers else {}
+    cur_auth = auth
+    cur_data = data
+    cur_json = json_body
+
+    for hop in range(max_redirects + 1):
+        if not is_safe_public_url(current_url):
+            raise ValueError("URL заблокирован политикой безопасности (локальный или приватный адрес)")
+
+        if _origin_tuple(current_url) != start_origin:
+            cur_auth = None
+            for hk in list(cur_headers.keys()):
+                if hk.lower() in ("authorization", "cookie", "api-key", "x-api-key", "client-id", "x-admin-token"):
+                    cur_headers.pop(hk, None)
+
+        req_kwargs: Dict[str, Any] = {
+            "headers": cur_headers,
+            "timeout": timeout,
+            "verify": verify,
+            "allow_redirects": False,
+            "stream": stream,
+        }
+        if cur_auth is not None:
+            req_kwargs["auth"] = cur_auth
+        if cur_data is not None:
+            req_kwargs["data"] = cur_data
+        if cur_json is not None:
+            req_kwargs["json"] = cur_json
+
+        resp = session.request(cur_method, current_url, **req_kwargs)
+        if resp.status_code in (301, 302, 303, 307, 308):
+            loc = (resp.headers.get("Location") or "").strip()
+            if not loc:
+                return resp
+            if hop >= max_redirects:
+                if stream:
+                    resp.close()
+                raise ValueError("Превышено допустимое число HTTP-редиректов")
+            next_url = urllib.parse.urljoin(current_url, loc)
+            if stream:
+                resp.close()
+            if resp.status_code in (301, 302, 303) and cur_method not in ("GET", "HEAD"):
+                cur_method = "GET"
+                cur_data = None
+                cur_json = None
+            current_url = next_url
+            continue
+        return resp
+    raise ValueError("Превышено допустимое число HTTP-редиректов")

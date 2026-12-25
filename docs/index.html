@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" id="metaThemeColor" content="#1A6FB5">
-  <title>STORM PRINT RADAR 2.3.0 - ЛантаСервис | Мониторинг IT-оборудования, оргтехники, расходников и ЗИП по 109 источникам РФ</title>
-  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=26">
-  <link rel="stylesheet" href="style.css?v=26">
-  <link rel="stylesheet" href="ui_v2.css?v=26">
-  <link rel="stylesheet" href="lanta_theme.css?v=26">
+  <title>STORM PRINT RADAR 2.4.0 - ЛантаСервис | Мониторинг IT-оборудования, оргтехники, расходников и ЗИП по 109 источникам РФ</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=27">
+  <link rel="stylesheet" href="style.css?v=27">
+  <link rel="stylesheet" href="ui_v2.css?v=27">
+  <link rel="stylesheet" href="lanta_theme.css?v=27">
 </head>
 <body>
 
@@ -43,13 +43,13 @@
       <div class="header-top-row">
         <div class="brand-section">
           <div class="logo-radar-wrap">
-            <img src="assets/favicon.svg?v=25" alt="LantaService STORM PRINT RADAR">
+            <img src="assets/favicon.svg?v=27" alt="LantaService STORM PRINT RADAR">
           </div>
           <div class="brand-text-block">
             <div class="brand-title-row">
               <span class="brand-title">STORM PRINT RADAR</span>
               <span class="lanta-org-pill">ЛантаСервис</span>
-              <span class="version-badge">2.3.0</span>
+              <span class="version-badge">2.4.0</span>
               <span class="sync-status-indicator compact-status">
                 <span id="syncPulseDot" class="pulse-dot"></span>
                 <span id="syncStatusText">109 источников РФ</span>
@@ -132,7 +132,7 @@
             <span>Обновить</span>
           </button>
 
-          <button id="btnSourcesModal" class="storm-btn storm-btn-secondary" title="Реестр 112 поставщиков РФ, живая телеметрия, статусы обновления и контакты">
+          <button id="btnSourcesModal" class="storm-btn storm-btn-secondary" title="Реестр 109 поставщиков РФ, живая телеметрия, статусы обновления и контакты">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
               <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
@@ -296,13 +296,13 @@
       <div class="collapsible-panels-stack">
         <!-- 1. Subcategories Collapsible (collapsed by default on All so products stay above the fold!) -->
         <div id="subcatCollapsibleWrapper" class="subcat-collapsible-wrapper is-collapsed">
-          <div class="subcat-collapsible-header" id="subcatHeaderToggle" role="button" tabindex="0" aria-expanded="false" title="Развернуть или свернуть типы товаров">
+          <div class="subcat-collapsible-header" id="subcatHeaderToggle" title="Развернуть или свернуть типы товаров">
             <div class="subcat-header-left">
               <span class="subcat-header-title">Подкатегории и типы товаров</span>
               <span class="subcat-header-count" id="subcatTypesCountBadge">0 типов</span>
               <span class="subcat-active-indicator" id="subcatActiveLabel">Выбрано: Все типы</span>
             </div>
-            <button type="button" id="btnToggleSubcats" class="storm-btn storm-btn-outline storm-btn-sm subcat-toggle-btn">
+            <button type="button" id="btnToggleSubcats" aria-expanded="false" aria-controls="subcatPillsRow" class="storm-btn storm-btn-outline storm-btn-sm subcat-toggle-btn">
               <svg class="subcat-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="18 15 12 9 6 15"></polyline>
               </svg>
@@ -314,7 +314,7 @@
 
         <!-- 2. Collapsible Destination Settlement Logistics & Target Deadline Panel -->
         <div id="logisticsCollapsibleWrapper" class="logistics-control-panel is-collapsed">
-          <div class="logistics-panel-header logistics-collapsible-header" id="logisticsHeaderToggle" role="button" tabindex="0" aria-expanded="false" title="Развернуть или свернуть расчет доставки по РФ и плановую дату">
+          <div class="logistics-panel-header logistics-collapsible-header" id="logisticsHeaderToggle" title="Развернуть или свернуть расчет доставки по РФ и плановую дату">
             <div class="logistics-header-left">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="6" cy="19" r="3"></circle>
@@ -326,7 +326,7 @@
             </div>
             <div class="logistics-header-right">
               <span class="logistics-header-badge">СДЭК, Деловые Линии, ПЭК, Почта, Авиа</span>
-              <button type="button" id="btnToggleLogistics" class="storm-btn storm-btn-outline storm-btn-sm subcat-toggle-btn">
+              <button type="button" id="btnToggleLogistics" aria-expanded="false" aria-controls="logisticsGridBody" class="storm-btn storm-btn-outline storm-btn-sm subcat-toggle-btn">
                 <svg class="logistics-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <polyline points="18 15 12 9 6 15"></polyline>
                 </svg>
@@ -610,7 +610,7 @@
   </div>
 
   <!-- MODAL 1: PRODUCT DETAIL, OEM COMPARISON & PRICE HISTORY -->
-  <div id="modalDetail" class="modal-backdrop" aria-hidden="true">
+  <div id="modalDetail" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalDetailTitle" aria-hidden="true">
     <div class="modal-window">
       <div class="modal-header">
         <div class="modal-title">
@@ -620,7 +620,7 @@
           </svg>
           <span id="modalDetailTitle">Карточка товара и сравнение цен по OEM</span>
         </div>
-        <button class="modal-close-btn" data-close-modal title="Закрыть (ESC)">
+        <button type="button" class="modal-close-btn" data-close-modal aria-label="Закрыть" title="Закрыть (ESC)">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -636,8 +636,8 @@
     </div>
   </div>
 
-  <!-- MODAL 2: 112 RUSSIAN SOURCES DIRECTORY, TELEMETRY & PER-SOURCE REFRESH -->
-  <div id="modalSources" class="modal-backdrop" aria-hidden="true">
+  <!-- MODAL 2: 109 RUSSIAN SOURCES DIRECTORY, TELEMETRY & PER-SOURCE REFRESH -->
+  <div id="modalSources" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalSourcesTitle" aria-hidden="true">
     <div class="modal-window">
       <div class="modal-header">
         <div class="modal-title">
@@ -647,13 +647,13 @@
             <line x1="6" y1="6" x2="6.01" y2="6"></line>
             <line x1="6" y1="18" x2="6.01" y2="18"></line>
           </svg>
-          <span id="modalSourcesTitle">Реестр 112 поставщиков и онлайн-источников РФ</span>
+          <span id="modalSourcesTitle">Реестр 109 поставщиков и онлайн-источников РФ</span>
         </div>
         <div class="sources-header-tools">
-          <button type="button" id="btnProbeAllSources" class="storm-btn storm-btn-primary storm-btn-sm" title="Проверить доступность и обновить данные по всем 112 источникам РФ">
+          <button type="button" id="btnProbeAllSources" class="storm-btn storm-btn-primary storm-btn-sm" title="Проверить доступность и обновить данные по всем 109 источникам РФ">
             <span>Проверить и обновить все</span>
           </button>
-          <button class="modal-close-btn" data-close-modal title="Закрыть (ESC)">
+          <button type="button" class="modal-close-btn" data-close-modal aria-label="Закрыть" title="Закрыть (ESC)">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="18" y1="6" x2="6" y2="18"></line>
               <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -699,7 +699,7 @@
   </div>
 
   <!-- MODAL 3: B2B SPECIFICATION / BOM CART -->
-  <div id="modalCart" class="modal-backdrop" aria-hidden="true">
+  <div id="modalCart" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalCartTitle" aria-hidden="true">
     <div class="modal-window">
       <div class="modal-header">
         <div class="modal-title">
@@ -708,9 +708,9 @@
             <line x1="3" y1="6" x2="21" y2="6"></line>
             <path d="M16 10a4 4 0 0 1-8 0"></path>
           </svg>
-          <span>Спецификация B2B / Заявка на закупку</span>
+          <span id="modalCartTitle">Спецификация B2B / Заявка на закупку</span>
         </div>
-        <button class="modal-close-btn" data-close-modal title="Закрыть (ESC)">
+        <button type="button" class="modal-close-btn" data-close-modal aria-label="Закрыть" title="Закрыть (ESC)">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -748,7 +748,7 @@
   </div>
 
   <!-- MODAL 4: BULK ARTICLE / OEM LOOKUP -->
-  <div id="modalBulk" class="modal-backdrop" aria-hidden="true">
+  <div id="modalBulk" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalBulkTitle" aria-hidden="true">
     <div class="modal-window">
       <div class="modal-header">
         <div class="modal-title">
@@ -758,9 +758,9 @@
             <line x1="16" y1="13" x2="8" y2="13"></line>
             <line x1="16" y1="17" x2="8" y2="17"></line>
           </svg>
-          <span>Пакетный поиск по списку артикулов</span>
+          <span id="modalBulkTitle">Пакетный поиск по списку артикулов</span>
         </div>
-        <button class="modal-close-btn" data-close-modal title="Закрыть (ESC)">
+        <button type="button" class="modal-close-btn" data-close-modal aria-label="Закрыть" title="Закрыть (ESC)">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -781,7 +781,7 @@
   </div>
 
   <!-- MODAL 5: OFFICIAL B2B PRICE-LISTS & PARTNER API CONNECTOR -->
-  <div id="modalFeeds" class="modal-backdrop" aria-hidden="true">
+  <div id="modalFeeds" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalFeedsTitle" aria-hidden="true">
     <div class="modal-window" style="max-width: 1040px;">
       <div class="modal-header">
         <div class="modal-title">
@@ -790,9 +790,9 @@
             <polyline points="17 8 12 3 7 8"></polyline>
             <line x1="12" y1="3" x2="12" y2="15"></line>
           </svg>
-          <span>Подключение прайс-листов B2B и партнерских API (YML / XML / CSV / JSON)</span>
+          <span id="modalFeedsTitle">Подключение прайс-листов B2B и партнерских API (YML / XML / CSV / JSON)</span>
         </div>
-        <button class="modal-close-btn" data-close-modal title="Закрыть (ESC)">
+        <button type="button" class="modal-close-btn" data-close-modal aria-label="Закрыть" title="Закрыть (ESC)">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -838,7 +838,7 @@
   </div>
 
   <!-- MODAL 6: USER PROFILE, WATCHLIST, PRICE ALERTS, SAVED SPECS & FILTER PRESETS -->
-  <div id="modalProfile" class="modal-backdrop" aria-hidden="true">
+  <div id="modalProfile" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalProfileTitle" aria-hidden="true">
     <div class="modal-window" style="max-width: 960px;">
       <div class="modal-header">
         <div class="modal-title">
@@ -848,7 +848,7 @@
           </svg>
           <span id="modalProfileTitle">Кабинет закупщика STORM PRINT RADAR</span>
         </div>
-        <button class="modal-close-btn" data-close-modal title="Закрыть (ESC)">
+        <button type="button" class="modal-close-btn" data-close-modal aria-label="Закрыть" title="Закрыть (ESC)">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -874,7 +874,7 @@
   </div>
 
   <!-- MODAL 7: SUPPLIER B2B ACCOUNT / API LOGIN -->
-  <div id="modalSupplierAuth" class="modal-backdrop" aria-hidden="true">
+  <div id="modalSupplierAuth" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalSupplierAuthTitle" aria-hidden="true">
     <div class="modal-window" style="max-width: 640px;">
       <div class="modal-header">
         <div class="modal-title">
@@ -884,7 +884,7 @@
           </svg>
           <span id="modalSupplierAuthTitle">Вход в аккаунт / API поставщика</span>
         </div>
-        <button class="modal-close-btn" data-close-modal title="Закрыть (ESC)">
+        <button type="button" class="modal-close-btn" data-close-modal aria-label="Закрыть" title="Закрыть (ESC)">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -904,8 +904,8 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <!-- Application Logic + External Network Adapter + Workspace Features -->
-  <script src="net_adapter.js?v=26"></script>
-  <script src="app.js?v=26"></script>
-  <script src="features.js?v=26"></script>
+  <script src="net_adapter.js?v=27"></script>
+  <script src="app.js?v=27"></script>
+  <script src="features.js?v=27"></script>
 </body>
 </html>
